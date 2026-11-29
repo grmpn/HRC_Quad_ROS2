@@ -1,0 +1,47 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Enabled: true
+      Name: Grid
+    - Class: rviz_default_plugins/RobotModel
+      Enabled: true
+      Name: RobotModel
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+      Visual Enabled: true
+      Collision Enabled: false
+    - Class: rviz_default_plugins/TF
+      Enabled: false
+      Name: TF
+  Global Options:
+    Fixed Frame: base_link
+    Frame Rate: 30
+  Enabled: true
+  Name: root
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Target Frame: base_link
+      Distance: 0.9
+      Focal Point:
+        X: 0.154
+        Y: 0.0712
+        Z: 0.3347
+      Pitch: 0.5
+      Yaw: 0.7854
+      Near Clip Distance: 0.001
+Window Geometry:
+  Height: 900
+  Width: 1400

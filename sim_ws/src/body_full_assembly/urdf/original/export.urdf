@@ -1,0 +1,511 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot
+  name="body_full_assembly - Aiden Version">
+  <link
+    name="base_link">
+    <inertial>
+      <origin
+        xyz="0.14849 0.071198 0.4064"
+        rpy="0 0 0" />
+      <mass
+        value="3.6368" />
+      <inertia
+        ixx="0.0072231"
+        ixy="1.2418E-05"
+        ixz="-6.7561E-05"
+        iyy="0.0089904"
+        iyz="5.2611E-07"
+        izz="0.010869" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/base_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.69804 0.69804 0.69804 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/base_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link
+    name="Leg 1 Quad">
+    <inertial>
+      <origin
+        xyz="-0.0014813 0.084519 0.007458"
+        rpy="0 0 0" />
+      <mass
+        value="0.052328" />
+      <inertia
+        ixx="9.623E-05"
+        ixy="4.2466E-06"
+        ixz="1.9547E-08"
+        iyy="1.3397E-05"
+        iyz="1.0244E-06"
+        izz="0.00010832" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 1 Quad.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.69804 0.69804 0.69804 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 1 Quad.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Leg1 Hip"
+    type="revolute">
+    <origin
+      xyz="0.33848 0.14713 0.26964"
+      rpy="1.5708 0 -3.1416" />
+    <parent
+      link="base_link" />
+    <child
+      link="Leg 1 Quad" />
+    <axis
+      xyz="0 0 1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="Leg 1 Shin">
+    <inertial>
+      <origin
+        xyz="0.021519 -0.044439 0.0075025"
+        rpy="0 0 0" />
+      <mass
+        value="0.049748" />
+      <inertia
+        ixx="9.8795E-05"
+        ixy="5.7585E-05"
+        ixz="2.1908E-06"
+        iyy="4.4953E-05"
+        iyz="-4.8954E-06"
+        izz="0.00013807" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 1 Shin.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.69804 0.69804 0.69804 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 1 Shin.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Leg 1 Knee"
+    type="revolute">
+    <origin
+      xyz="0 0 0"
+      rpy="0 0 0" />
+    <parent
+      link="Leg 1 Quad" />
+    <child
+      link="Leg 1 Shin" />
+    <axis
+      xyz="0 0 1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="Leg 2 Quad">
+    <inertial>
+      <origin
+        xyz="-0.0014813 0.084519 0.007458"
+        rpy="0 0 0" />
+      <mass
+        value="0.052328" />
+      <inertia
+        ixx="9.623E-05"
+        ixy="4.2466E-06"
+        ixz="1.9547E-08"
+        iyy="1.3397E-05"
+        iyz="1.0244E-06"
+        izz="0.00010832" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 2 Quad.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.69804 0.69804 0.69804 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 2 Quad.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Leg 2 Hip"
+    type="revolute">
+    <origin
+      xyz="0.038485 0.14713 0.26964"
+      rpy="1.5708 0 -3.1416" />
+    <parent
+      link="base_link" />
+    <child
+      link="Leg 2 Quad" />
+    <axis
+      xyz="0 0 -1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="Leg 2 Shin">
+    <inertial>
+      <origin
+        xyz="0.021519 -0.044439 0.0075025"
+        rpy="0 0 0" />
+      <mass
+        value="0.049748" />
+      <inertia
+        ixx="9.8795E-05"
+        ixy="5.7585E-05"
+        ixz="2.1908E-06"
+        iyy="4.4953E-05"
+        iyz="-4.8954E-06"
+        izz="0.00013807" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 2 Shin.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.69804 0.69804 0.69804 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 2 Shin.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Leg 2 Knee"
+    type="revolute">
+    <origin
+      xyz="0 0 0"
+      rpy="0 0 0" />
+    <parent
+      link="Leg 2 Quad" />
+    <child
+      link="Leg 2 Shin" />
+    <axis
+      xyz="0 0 1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="Leg 3 Quad">
+    <inertial>
+      <origin
+        xyz="0.0014813 -0.040481 0.006458"
+        rpy="0 0 0" />
+      <mass
+        value="0.052328" />
+      <inertia
+        ixx="9.623E-05"
+        ixy="-4.2466E-06"
+        ixz="-1.9547E-08"
+        iyy="1.3397E-05"
+        iyz="1.0244E-06"
+        izz="0.00010832" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 3 Quad.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.69804 0.69804 0.69804 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 3 Quad.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Leg 3 Hip"
+    type="revolute">
+    <origin
+      xyz="0.038485 -0.0057654 0.39464"
+      rpy="1.5708 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="Leg 3 Quad" />
+    <axis
+      xyz="0 0 -1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="Leg 3 Shin">
+    <inertial>
+      <origin
+        xyz="-0.021519 -0.044439 0.0075025"
+        rpy="0 0 0" />
+      <mass
+        value="0.049748" />
+      <inertia
+        ixx="9.8795E-05"
+        ixy="-5.7585E-05"
+        ixz="-2.1908E-06"
+        iyy="4.4953E-05"
+        iyz="-4.8954E-06"
+        izz="0.00013807" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 3 Shin.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.69804 0.69804 0.69804 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 3 Shin.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Leg 3 Knee"
+    type="revolute">
+    <origin
+      xyz="0 -0.125 -0.001"
+      rpy="0 0 0" />
+    <parent
+      link="Leg 3 Quad" />
+    <child
+      link="Leg 3 Shin" />
+    <axis
+      xyz="0 0 1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="Leg 4 Quad">
+    <inertial>
+      <origin
+        xyz="-0.29852 -0.040481 -0.16036"
+        rpy="0 0 0" />
+      <mass
+        value="0.052328" />
+      <inertia
+        ixx="9.623E-05"
+        ixy="-4.2466E-06"
+        ixz="1.9547E-08"
+        iyy="1.3397E-05"
+        iyz="-1.0244E-06"
+        izz="0.00010832" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 4 Quad.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.69804 0.69804 0.69804 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 4 Quad.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Leg 4 Hip"
+    type="revolute">
+    <origin
+      xyz="0.33848 -0.0057654 0.39464"
+      rpy="1.5708 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="Leg 4 Quad" />
+    <axis
+      xyz="0 0 -1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="Leg 4 Shin">
+    <inertial>
+      <origin
+        xyz="-0.32152 -0.044439 -0.1594"
+        rpy="0 0 0" />
+      <mass
+        value="0.049748" />
+      <inertia
+        ixx="9.8795E-05"
+        ixy="-5.7585E-05"
+        ixz="2.1908E-06"
+        iyy="4.4953E-05"
+        iyz="4.8954E-06"
+        izz="0.00013807" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 4 Shin.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.69804 0.69804 0.69804 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://body_full_assembly - Aiden Version/meshes/Leg 4 Shin.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Leg 4 Knee"
+    type="revolute">
+    <origin
+      xyz="0 -0.125 -0.001"
+      rpy="0 0 0" />
+    <parent
+      link="Leg 4 Quad" />
+    <child
+      link="Leg 4 Shin" />
+    <axis
+      xyz="0 0 1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+</robot>

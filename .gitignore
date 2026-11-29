@@ -1,0 +1,10 @@
+/token.txt
+/AGENTS.md
+/AGENT_LOG.md
+/AGENT_STATUS.md
+/.venv/
+__pycache__/
+*.py[cod]
+/sim_ws/build/
+/sim_ws/install/
+/sim_ws/log/

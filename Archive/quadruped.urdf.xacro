@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="quadruped">
+
+  <!-- Include Leg Xacro Macro -->
+  <!-- xacro:include filename="$(find Leg_Assembly)/urdf/leg.xacro" / -->
+  <xacro:include filename="leg.xacro" />
+
+  <!-- Main Body Link (Trunk) -->
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="2.5" />
+      <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <!-- Replace with torso mesh if available, or a simple box -->
+        <box size="0.5 0.3 0.1" />
+      </geometry>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="0.5 0.3 0.1" />
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- Instantiate 4 Legs attached to base_link -->
+  <xacro:quadruped_leg prefix="fl" parent_link="base_link" x_reflect="1"  y_reflect="1" />
+  <xacro:quadruped_leg prefix="fr" parent_link="base_link" x_reflect="1"  y_reflect="-1" />
+  <xacro:quadruped_leg prefix="rl" parent_link="base_link" x_reflect="-1" y_reflect="1" />
+  <xacro:quadruped_leg prefix="rr" parent_link="base_link" x_reflect="-1" y_reflect="-1" />
+
+  <!-- Gazebo ROS Control Plugin -->
+  <gazebo>
+    <plugin name="gazebo_ros_control" filename="libgazebo_ros_control.so">
+      <robotNamespace>/quadruped</robotNamespace>
+    </plugin>
+  </gazebo>
+
+</robot>

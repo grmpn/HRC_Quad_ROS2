@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot
+  name="Leg_Assembly">
+  <link
+    name="base_link">
+    <inertial>
+      <origin
+        xyz="-9.8118E-05 6.4105E-05 -0.019455"
+        rpy="0 0 0" />
+      <mass
+        value="0.53" />
+      <inertia
+        ixx="0.00011518"
+        ixy="-3.622E-07"
+        ixz="3.0665E-08"
+        iyy="0.00011136"
+        iyz="-2.5272E-08"
+        izz="0.00021264" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Leg_Assembly/meshes/base_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.89412 0.89412 0.89412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Leg_Assembly/meshes/base_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link
+    name="Quad_Link">
+    <inertial>
+      <origin
+        xyz="0.0014813 -0.040481 0.006042"
+        rpy="0 0 0" />
+      <mass
+        value="0.5" />
+      <inertia
+        ixx="0.00016038"
+        ixy="-7.0777E-06"
+        ixz="3.2578E-08"
+        iyy="2.2329E-05"
+        iyz="-1.7073E-06"
+        izz="0.00018053" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Leg_Assembly/meshes/Quad_Link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.89412 0.89412 0.89412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Leg_Assembly/meshes/Quad_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Quad_Joint"
+    type="revolute">
+    <origin
+      xyz="0 0 0.0125"
+      rpy="-3.1416 0 3.1416" />
+    <parent
+      link="base_link" />
+    <child
+      link="Quad_Link" />
+    <axis
+      xyz="0 0 1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="Shin_Link">
+    <inertial>
+      <origin
+        xyz="0.021519 -0.044439 0.0075025"
+        rpy="0 0 0" />
+      <mass
+        value="0.5" />
+      <inertia
+        ixx="0.00016466"
+        ixy="9.5974E-05"
+        ixz="3.6513E-06"
+        iyy="7.4922E-05"
+        iyz="-8.159E-06"
+        izz="0.00023012" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Leg_Assembly/meshes/Shin_Link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.89412 0.89412 0.89412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Leg_Assembly/meshes/Shin_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="Knee_Joint"
+    type="revolute">
+    <origin
+      xyz="0 -0.125 0.0135"
+      rpy="-3.1416 0 -3.1416" />
+    <parent
+      link="Quad_Link" />
+    <child
+      link="Shin_Link" />
+    <axis
+      xyz="0 0 1" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+</robot>

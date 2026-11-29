@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Define a macro for a leg assembly -->
+  <xacro:macro name="quadruped_leg" params="prefix parent_link x_reflect y_reflect">
+
+    <!-- Hip Joint connecting Leg to Torso -->
+    <joint name="${prefix}_quad_joint" type="revolute">
+      <!-- Adjust xyz to where the leg attaches to the torso -->
+      <origin xyz="${x_reflect * 0.25} ${y_reflect * 0.15} 0" rpy="1.5708 0.201 -3.1416" />
+      <parent link="${parent_link}" />
+      <child link="${prefix}_quad_link" />
+      <axis xyz="0 0 1" />
+      <limit lower="-1.57" upper="1.57" effort="10.0" velocity="3.0" />
+      <dynamics damping="0.1" friction="0.05" />
+    </joint>
+
+    <link name="${prefix}_quad_link">
+      <inertial>
+        <origin xyz="0.00148 -0.04048 -0.00645" rpy="0 0 0" />
+        <mass value="0.0872" />
+        <inertia ixx="0.000160" ixy="-0.000007" ixz="0.0000003" iyy="0.000022" iyz="-0.000001" izz="0.000180" />
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0" />
+        <geometry>
+          <mesh filename="package://Leg_Assembly/meshes/quad_Link.STL" />
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0" />
+        <geometry>
+          <mesh filename="package://Leg_Assembly/meshes/quad_Link.STL" />
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- Shin Joint connecting Quad Link to Shin -->
+    <joint name="${prefix}_shin_joint" type="revolute">
+      <origin xyz="0 -0.125 0" rpy="3.1416 0 -3.129" />
+      <parent link="${prefix}_quad_link" />
+      <child link="${prefix}_shin_link" />
+      <axis xyz="0 0 1" />
+      <limit lower="-2.0" upper="2.0" effort="10.0" velocity="3.0" />
+      <dynamics damping="0.1" friction="0.05" />
+    </joint>
+
+    <link name="${prefix}_shin_link">
+      <inertial>
+        <origin xyz="0.02029 -0.04145 0.00653" rpy="0 0 0" />
+        <mass value="0.0850" />
+        <inertia ixx="0.000190" ixy="0.000108" ixz="0.000003" iyy="0.000080" iyz="-0.000008" izz="0.000261" />
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0" />
+        <geometry>
+          <mesh filename="package://Leg_Assembly/meshes/shin_Link.STL" />
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0" />
+        <geometry>
+          <mesh filename="package://Leg_Assembly/meshes/shin_Link.STL" />
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- Ground Contact Friction for Foot Link -->
+    <gazebo reference="${prefix}_shin_link">
+      <mu1>1.2</mu1>
+      <mu2>1.2</mu2>
+      <kp>1000000.0</kp>
+      <kd>1.0</kd>
+    </gazebo>
+
+  </xacro:macro>
+</robot>

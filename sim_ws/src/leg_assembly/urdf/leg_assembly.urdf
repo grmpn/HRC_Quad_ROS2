@@ -1,0 +1,101 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="leg_assembly">
+  <link name="base_link">
+    <inertial>
+      <origin xyz="-9.8118E-05 6.4105E-05 -0.019455" rpy="0 0 0" />
+      <mass value="0.53" />
+      <inertia ixx="0.00011518" ixy="-3.622E-07" ixz="3.0665E-08" iyy="0.00011136" iyz="-2.5272E-08" izz="0.00021264" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://leg_assembly/meshes/base_link.STL" />
+      </geometry>
+      <material name="grey">
+        <color rgba="0.89412 0.89412 0.89412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-9.31323e-08 2.71946e-07 -0.02115" rpy="0 0 0" />
+      <geometry>
+        <box size="0.0925002 0.0965 0.0423" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="Quad_Link">
+    <inertial>
+      <origin xyz="0.0014813 -0.040481 0.006042" rpy="0 0 0" />
+      <mass value="0.5" />
+      <inertia ixx="0.00016038" ixy="-7.0777E-06" ixz="3.2578E-08" iyy="2.2329E-05" iyz="-1.7073E-06" izz="0.00018053" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://leg_assembly/meshes/Quad_Link.STL" />
+      </geometry>
+      <material name="grey">
+        <color rgba="0.89412 0.89412 0.89412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://leg_assembly/meshes/Quad_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="Quad_Joint" type="revolute">
+    <!-- Default effort/velocity: 10 N*m, 5 rad/s. Replace with motor specifications. -->
+    <origin xyz="0 0 0.0125" rpy="-3.1416 0 3.1416" />
+    <parent link="base_link" />
+    <child link="Quad_Link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.570796327" upper="1.047197551" effort="10" velocity="5" />
+  </joint>
+  <link name="Shin_Link">
+    <inertial>
+      <origin xyz="0.021519 -0.044439 0.0075025" rpy="0 0 0" />
+      <mass value="0.5" />
+      <inertia ixx="0.00016466" ixy="9.5974E-05" ixz="3.6513E-06" iyy="7.4922E-05" iyz="-8.159E-06" izz="0.00023012" />
+    </inertial>
+    <visual>
+      <origin xyz="9.18301e-07 0.125 0.0135009" rpy="3.14159 -5.39697e-11 3.14159" />
+      <geometry>
+        <mesh filename="package://leg_assembly/meshes/Shin_Link.STL" />
+      </geometry>
+      <material name="grey">
+        <color rgba="0.89412 0.89412 0.89412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="9.18301e-07 0.125 0.0135009" rpy="3.14159 -5.39697e-11 3.14159" />
+      <geometry>
+        <mesh filename="package://leg_assembly/meshes/Shin_Link.STL" />
+      </geometry>
+    </collision>
+    <!-- 40 mm foot ball from leg_assembly/mujoco/leg.xml. -->
+    <visual name="Shin_Link_foot_visual">
+      <origin xyz="-0.04999972281 -0.1166023994 0.01050025889" rpy="0 0 0" />
+      <geometry>
+        <sphere radius="0.02" />
+      </geometry>
+      <material name="foot_ball">
+        <color rgba="0.1 0.1 0.1 1" />
+      </material>
+    </visual>
+    <collision name="Shin_Link_foot_collision">
+      <origin xyz="-0.04999972281 -0.1166023994 0.01050025889" rpy="0 0 0" />
+      <geometry>
+        <sphere radius="0.02" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="Knee_Joint" type="revolute">
+    <!-- Default effort/velocity: 10 N*m, 5 rad/s. Replace with motor specifications. -->
+    <origin xyz="0 -0.125 0.0135" rpy="-3.1416 0 -3.1416" />
+    <parent link="Quad_Link" />
+    <child link="Shin_Link" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="0.7853981634" effort="10" velocity="5" />
+  </joint>
+</robot>
