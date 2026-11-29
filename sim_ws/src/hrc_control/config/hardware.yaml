@@ -1,0 +1,15 @@
+motor_driver_node:
+  ros__parameters:
+    # Do not set true until the commissioning checklist in CONTROL.md is complete.
+    hardware_configured: false
+    estop_verified: false
+    # One entry per hip, order Leg_1_Hip ... Leg_4_Hip. Shared buses repeat the path.
+    ports: ['', '', '', '']
+    motor_ids: [-1, -1, -1, -1]
+    directions: [0.0, 0.0, 0.0, 0.0]
+    encoder_offsets: [0.0, 0.0, 0.0, 0.0]  # rotor radians at URDF joint zero
+    gear_ratios: [6.33, 6.33, 6.33, 6.33]  # confirm against SDK/installed actuator
+    rate: 250.0
+    command_timeout: 0.15
+    serial_timeout_us: 800
+    temperature_limit: 60.0  # provisional; must be reviewed

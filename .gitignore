@@ -8,3 +8,7 @@ __pycache__/
 /sim_ws/build/
 /sim_ws/install/
 /sim_ws/log/
+/local_config/
+/recordings/
+MUJOCO_LOG.TXT
+.pytest_cache/

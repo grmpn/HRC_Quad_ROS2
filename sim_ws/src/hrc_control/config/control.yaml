@@ -1,0 +1,42 @@
+/**:
+  ros__parameters:
+    # Joint-side SI units. Provisional engineering limits, NOT approved hardware limits.
+    limits.lower: [-1.570796327, -1.047197551, -1.570796327, -1.570796327]
+    limits.upper: [1.047197551, 1.570796327, 1.047197551, 1.047197551]
+    limits.velocity: 4.0
+    limits.effort: 5.0
+    limits.kp: 30.0
+    limits.kd: 2.0
+    limits.position_slew: 2.0
+    limits.velocity_slew: 10.0
+    limits.effort_slew: 10.0
+    limits.kp_slew: 30.0
+    limits.kd_slew: 4.0
+    limits.feedback_velocity: 12.0
+    limits.position_margin: 0.15
+
+gait_test_node:
+  ros__parameters:
+    rate: 50.0
+    frequency: 1.5
+    amplitude: [0.12, 0.12, 0.12, 0.12]
+    phase_offsets: [0.0, 3.141592653589793, 0.0, 3.141592653589793]
+    nominal: [0.0, 0.0, 0.0, 0.0]
+    # URDF signs for the baseline diagonal hip pattern, not encoder directions.
+    gait_signs: [1.0, -1.0, 1.0, 1.0]
+    kp: 30.0
+    kd: 1.0
+    input_timeout: 0.25
+
+safety_node:
+  ros__parameters:
+    rate: 50.0
+    command_timeout: 0.15
+    feedback_timeout: 0.15
+    status_timeout: 0.35
+
+sim_node:
+  ros__parameters:
+    physics_rate: 500.0
+    feedback_rate: 250.0
+    command_timeout: 0.15

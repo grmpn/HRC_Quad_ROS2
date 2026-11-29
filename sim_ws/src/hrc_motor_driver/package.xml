@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>hrc_motor_driver</name><version>0.1.0</version>
+  <description>Guarded GO-M8010-6 C++ SDK backend and zero-command probe.</description>
+  <maintainer email="maintainers@example.com">HRC</maintainer><license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend><depend>hrc_interfaces</depend><depend>sensor_msgs</depend><depend>diagnostic_msgs</depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
