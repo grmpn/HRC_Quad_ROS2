@@ -282,8 +282,9 @@ motor port. It deliberately terminates node processes and freezes sim feedback
 to verify the independent watchdogs.
 
 For hardware build, discovery, calibration and commissioning commands, follow
-[HARDWARE_SETUP.md](HARDWARE_SETUP.md). Hardware communication, final control-loop
-rate, calibrated signs/zeros and physical E-stop behavior remain unverified.
+[HARDWARE_SETUP.md](HARDWARE_SETUP.md). The calibration and verification flags in
+`hardware.yaml` are operator-supplied. The software checks below do not verify
+hardware communication, final control-loop timing or physical E-stop behavior.
 
 ## 8. Validation result — 2026-11-29
 

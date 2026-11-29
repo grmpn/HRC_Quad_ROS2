@@ -7,9 +7,11 @@ validated now. Motor communication, calibration, USB timing, power-loss behavior
 and the physical emergency stop must be verified on the actual assembly.
 
 **Do not copy simulation gains into an armed hardware test.** The supplied
-`hardware.yaml` deliberately has unset ports/IDs/directions and
-`hardware_configured: false`, `estop_verified: false`. The motor driver refuses
-to open ports until these prerequisites are configured. The separate
+`hardware.yaml` contains the operator-supplied calibration for the FTABO3GZ
+shared bus, with `hardware_configured: true` and `estop_verified: true` as
+supplied on 2026-11-29. These flags record operator attestations; they do not
+automatically verify the assembly. The motor driver requires both flags before
+opening ports. The separate
 `motor_probe` utility is for zero-command calibration on a supported assembly.
 
 ## 2. Parts and information to collect

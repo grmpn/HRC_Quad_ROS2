@@ -1,14 +1,19 @@
 motor_driver_node:
   ros__parameters:
-    # Do not set true until the commissioning checklist in CONTROL.md is complete.
-    hardware_configured: false
-    estop_verified: false
-    # One entry per hip, order Leg_1_Hip ... Leg_4_Hip. Shared buses repeat the path.
-    ports: ['', '', '', '']
-    motor_ids: [-1, -1, -1, -1]
-    directions: [0.0, 0.0, 0.0, 0.0]
-    encoder_offsets: [0.0, 0.0, 0.0, 0.0]  # rotor radians at URDF joint zero
-    gear_ratios: [6.33, 6.33, 6.33, 6.33]  # confirm against SDK/installed actuator
+    # Operator-confirmed configuration and E-stop verification.
+    hardware_configured: true
+    estop_verified: true
+    # All arrays follow ROS joint order: Leg_1_Hip, Leg_2_Hip, Leg_3_Hip, Leg_4_Hip.
+    # Shared buses repeat the path.
+    ports:
+      - "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTABO3GZ-if00-port0"
+      - "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTABO3GZ-if00-port0"
+      - "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTABO3GZ-if00-port0"
+      - "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTABO3GZ-if00-port0"
+    motor_ids: [0, 3, 4, 2]
+    directions: [1.0, -1.0, -1.0, -1.0]
+    encoder_offsets: [2.71, 5.50, 2.32, 6.22]  # rotor radians at URDF joint zero
+    gear_ratios: [6.33, 6.33, 6.33, 6.33]
     rate: 250.0
     command_timeout: 0.15
     serial_timeout_us: 800
