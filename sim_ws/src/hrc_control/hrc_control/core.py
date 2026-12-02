@@ -78,40 +78,16 @@ class Limits:
 
     def slew(self, previous, desired, dt):
         """Limit changes from measured position/zero gains when first armed."""
-        return {key: [old + bounded(new - old, -getattr(self, key + '_slew') * dt,
+        result = {key: [old + bounded(new - old, -getattr(self, key + '_slew') * dt,
                                    getattr(self, key + '_slew') * dt)
                       for old, new in zip(previous[key], getattr(desired, key))]
                 for key in FIELDS}
-
-
-class Gait:
-    """Signed phase integration with continuous targets at direction changes."""
-
-    def __init__(self, frequency, amplitude, phase_offsets, nominal, signs, limits):
-        vectors = (amplitude, phase_offsets, nominal, signs)
-        if not math.isfinite(frequency) or frequency <= 0:
-            raise ValueError('frequency must be positive')
-        if any(len(v) != 4 or not all(math.isfinite(x) for x in v) for v in vectors):
-            raise ValueError('Gait vectors must contain four finite values')
+        # Idle/deselection must release torque immediately, including old PD gains.
         for i in range(4):
-            if amplitude[i] < 0 or signs[i] not in (-1, 1):
-                raise ValueError('Invalid amplitude or gait sign')
-            if nominal[i] - amplitude[i] < limits.lower[i] or nominal[i] + amplitude[i] > limits.upper[i]:
-                raise ValueError('Sinusoid exceeds joint range')
-            if 2 * math.pi * frequency * amplitude[i] > min(limits.velocity, limits.position_slew):
-                raise ValueError('Sinusoid exceeds velocity/slew limit')
-        self.frequency, self.amplitude, self.offsets = frequency, amplitude, phase_offsets
-        self.nominal, self.signs, self.phase = nominal, signs, 0.0
-
-    def step(self, command, dt):
-        """Zero input freezes phase; magnitude scales frequency, not body velocity."""
-        omega = 2 * math.pi * self.frequency * bounded(command, -1.0, 1.0)
-        self.phase = (self.phase + omega * dt) % (2 * math.pi)
-        q = [n + s * a * math.sin(self.phase + p)
-             for n, s, a, p in zip(self.nominal, self.signs, self.amplitude, self.offsets)]
-        dq = [s * a * omega * math.cos(self.phase + p)
-              for s, a, p in zip(self.signs, self.amplitude, self.offsets)]
-        return q, dq
+            if desired.kp[i] == desired.kd[i] == desired.effort[i] == 0:
+                for key in ('velocity', 'effort', 'kp', 'kd'):
+                    result[key][i] = 0.0
+        return result
 
 
 class BackendGuard:

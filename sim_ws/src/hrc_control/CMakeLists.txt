@@ -3,7 +3,7 @@ project(hrc_control)
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)
 ament_python_install_package(${PROJECT_NAME})
-install(PROGRAMS scripts/keyboard_node scripts/gait_test_node scripts/safety_node scripts/sim_node
+install(PROGRAMS scripts/commissioning_node scripts/calibration_node scripts/safety_node scripts/sim_node
   DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch model DESTINATION share/${PROJECT_NAME}
   PATTERN "__pycache__" EXCLUDE)

@@ -2,7 +2,7 @@
 
 ## 1. Purpose and current status
 
-Prepare four hip motors for the ROS 2 sinusoidal gait stack. Simulation can be
+Prepare four hip motors for the ROS 2 commissioning stack. Simulation can be
 validated now. Motor communication, calibration, USB timing, power-loss behavior,
 and the physical emergency stop must be verified on the actual assembly.
 
@@ -11,8 +11,8 @@ and the physical emergency stop must be verified on the actual assembly.
 shared bus, with `hardware_configured: true` and `estop_verified: true` as
 supplied on 2026-11-29. These flags record operator attestations; they do not
 automatically verify the assembly. The motor driver requires both flags before
-opening ports. The separate
-`motor_probe` utility is for zero-command calibration on a supported assembly.
+opening ports. Use the [calibration and tuning procedure](COMMISSIONING.md) for
+routine encoder zeroing and joint tests; `motor_probe` remains a low-level bus tool.
 
 ## 2. Parts and information to collect
 
@@ -167,14 +167,15 @@ The ROS hip order is always:
 | 3 | `Leg_4_Hip` | Rear, smaller CAD y | TBD | TBD | TBD | TBD | TBD |
 
 The nose points toward **negative CAD x**. Use CAD labels to identify legs;
-do not infer encoder direction from front/rear or from the sinusoid's `gait_signs`.
+do not infer encoder direction from front/rear or from a commanded trajectory.
 The current URDF hip axes are local +z for hip 1 and local -z for hips 2–4.
 Axes are expressed in each joint frame, not directly in the body frame.
 
 1. Review the neutral URDF pose using the existing display launch or CAD.
    Establish a repeatable mechanical zero fixture for each hip.
-2. With zero motor command and the assembly safely supported, place the hip at
-   that zero. Record the probe's raw `rotor_q` as `encoder_offsets[i]`, in radians.
+2. With the assembly supported, use [encoder calibration](COMMISSIONING.md#zero-encoders)
+   to place selected hips at zero and save their raw rotor readings as offsets.
+   The other offsets, directions, IDs and ratios are preserved.
 3. Move a small known positive URDF joint angle using a safe manual fixture;
    if rotor angle increases, `directions[i] = +1`; if it decreases, use `-1`.
 4. Verify the converted position at zero and at a second known angle, then move
@@ -218,13 +219,12 @@ cp sim_ws/src/hrc_control/config/control.yaml local_config/control.yaml
 Fill all four entries in `ports`, `motor_ids`, `directions`, `encoder_offsets`
 and `gear_ratios`. A shared bus repeats the same port path four times. Review
 `temperature_limit`, `serial_timeout_us`, and every `limits.*` parameter.
-Configure startup gait amplitude/frequency/nominal/gains in `local_config/control.yaml`.
-For initial supported arming, use **zero amplitude and zero gains**, then add only
-reviewed small stiffness/damping and movement after feedback has been verified.
-Nominal targets must be inside measured travel.
+Configure per-hip position/amplitude/frequency/gains under `commissioning_node`
+in `local_config/control.yaml`. Keep startup mode idle, hips unselected and gains
+zero until feedback is verified. Targets must be inside measured travel.
 
 The default 5 N·m torque budget, 30 N·m/rad stiffness, 2 N·m·s/rad damping ceiling,
-60 °C temperature cutoff and simulation gait are provisional. There is no approved
+60 °C temperature cutoff and example commissioning settings are provisional. There is no approved
 hardware tuning yet. Choose initial limits from the complete mechanism and test
 fixture, not the motor's peak rating. Document who reviewed them and the date.
 
@@ -235,71 +235,18 @@ No software service can verify the physical switch automatically.
 
 ## 9. Supported commissioning sequence
 
-1. Verify motor-power removal with the physical E-stop, including when the NUC
-   is unresponsive. Confirm deliberate reset/restart is required. Record the
-   outcome and ensure the support withstands loss of all motor torque.
-2. Probe each motor alone, then verify every configured motor on the final bus
-   arrangement. Compare reported IDs, units, direction, zero, temperatures and errors.
-3. Launch the stack with the reviewed configuration; it starts disabled:
+Follow [COMMISSIONING.md](COMMISSIONING.md) for calibration, single-joint position
+control, live gain tuning and sinusoidal tests. This replaces the old keyboard
+and gait sequence. The existing `motor_test.launch.py` now starts commissioning
+idle with every joint unselected.
 
-   ```bash
-   cd ~/dev/HRC_Quad_ROS2
-   source /opt/ros/jazzy/setup.bash
-   source sim_ws/install/setup.bash
-   ros2 launch hrc_control motor_test.launch.py \
-     config:="$PWD/local_config/control.yaml" \
-     hardware_config:="$PWD/local_config/hardware.yaml"
-   ```
-
-4. In another sourced terminal inspect feedback and state:
-
-   ```bash
-   ros2 topic echo /joint_states --once
-   ros2 topic echo /motor_status --once
-   ros2 topic echo /controller/state --once
-   ros2 topic echo /controller/timing --once
-   ```
-
-5. Record the test, arm only the reviewed zero/small-motion setup, and disable:
-
-   ```bash
-   mkdir -p ~/dev/HRC_Quad_ROS2/recordings
-   ros2 bag record -o ~/dev/HRC_Quad_ROS2/recordings/hardware-first \
-     /cmd_vel /joint_commands /joint_commands_safe /joint_states \
-     /motor_status /controller/state /controller/timing
-   # Run these in another sourced terminal while recording:
-   ros2 service call /controller/enable std_srvs/srv/SetBool '{data: true}'
-   ros2 service call /controller/enable std_srvs/srv/SetBool '{data: false}'
-   ```
-
-6. Before permitting gait, verify loss of raw commands, loss of the safety node,
-   motor errors, stale feedback, USB loss and physical E-stop response on the
-   supported fixture. Record actual stop latency and the need for manual reset.
-   For a latched fault, first resolve the cause, then:
-
-   ```bash
-   ros2 service call /controller/enable std_srvs/srv/SetBool '{data: false}'
-   ros2 service call /controller/reset_fault std_srvs/srv/Trigger '{}'
-   ros2 topic echo /controller/state --once
-   # Must read DISABLED. Rearm only after checking the cause and fixture.
-   ```
-
-7. Verify 250 Hz complete four-motor cycles on the actual NUC/USB topology using
-   `/controller/timing` and bag timestamps. The serial timeout is per exchange;
-   sequential transactions plus USB latency must fit the 4 ms cycle. Do not
-   lengthen timeouts without rechecking watchdog latency and loop timing.
-8. Start the keyboard in another terminal with hardware time:
-
-   ```bash
-   ros2 run hrc_control keyboard_node
-   ```
-
-   Hold W/S in its window for signed phase, release or Space to stop phase.
-   Stop holds the current target while armed; `/controller/enable false` requests
-   zero torque. These are different operations. See [CONTROL.md](CONTROL.md).
-9. Allow unsupported ground testing only after the recorded E-stop, supported
-   motion and fault tests pass. The MVP has no IMU, balance controller, or fall
-   detection and does not guarantee stable walking.
+Before broader motion, verify the physical power disconnect and supported
+stop/watchdog tests for lost commands, safety-node loss, stale feedback and USB
+loss. Record actual stop latency and manual reset behavior. Check complete
+four-motor cycles using `/controller/timing`: 250 Hz allows 4 ms per cycle,
+including sequential exchanges and USB latency. Do not lengthen serial timeouts
+without checking watchdog latency. Keep the fixture capable of supporting the
+robot after loss of all actuator torque.
 
 ## 10. Limits of software protection
 

@@ -1,9 +1,17 @@
-"""Focused safety and gait contract checks, requiring no simulator or motors."""
+"""Focused safety, commissioning and calibration contract checks, requiring no simulator or motors."""
 import math
 from types import SimpleNamespace
 
 import pytest
-from hrc_control.core import BackendGuard, FIELDS, Gait, Limits, NAMES
+from hrc_control.core import BackendGuard, FIELDS, Limits, NAMES
+from hrc_control.commissioning import JOINT_DEFAULTS, targets, validate_settings
+from hrc_control.calibration import replace_offsets, save_offsets, selected_indices
+import yaml
+import time
+import rclpy
+from rclpy.parameter import Parameter
+from hrc_control.calibration import CalibrationNode
+from hrc_control.commissioning import CommissioningNode
 
 
 def cmd(**overrides):
@@ -12,18 +20,6 @@ def cmd(**overrides):
     values.update(overrides)
     return SimpleNamespace(**values)
 
-
-def test_direction_reversal_preserves_phase_and_targets():
-    gait = Gait(1.5, [0.12] * 4, [0, math.pi, 0, math.pi], [0.0] * 4, [1, -1, 1, 1], Limits())
-    original = gait.step(0, 0)[0]
-    for _ in range(25):
-        gait.step(1, 0.02)
-    q = gait.step(0, 0)[0]
-    assert gait.step(-1, 0)[0] == q
-    assert gait.step(0, 5)[0] == q
-    for _ in range(25):
-        gait.step(-1, 0.02)
-    assert gait.step(0, 0)[0] == pytest.approx(original, abs=1e-14)
 
 
 @pytest.mark.parametrize('field,value', [('position', math.nan), ('velocity', math.inf),
@@ -94,7 +90,135 @@ def test_feedback_rejects_faults_and_nonfinite():
     assert not limits.feedback_error([0] * 4, [0] * 4, [0] * 4)
 
 
-@pytest.mark.parametrize('frequency,amplitude', [(1.5, 2.0), (10, 0.12), (math.nan, 0.1)])
-def test_gait_rejects_unreachable_waveforms(frequency, amplitude):
+def settings(**changes):
+    values = {'mode': 'idle', **{f'{name}.{key}': value for name in NAMES
+                               for key, value in JOINT_DEFAULTS.items()}}
+    values.update(changes)
+    return values
+
+
+def test_idle_selection_and_sinusoid():
+    config = settings(**{'Leg_2_Hip.enabled': True, 'Leg_2_Hip.kp': 2.0, 'Leg_2_Hip.kd': 0.2,
+                         'Leg_2_Hip.position': 0.1})
+    assert all(v == 0 for vector in targets(config, [0] * 4).values() for v in vector)
+    config['mode'] = 'position'
+    values = targets(config, [0] * 4)
+    assert values['position'] == [0, 0.1, 0, 0]
+    assert values['kp'] == [0, 2, 0, 0]
+    assert values['kd'] == [0, 0.2, 0, 0]
+    config['mode'] = 'sinusoidal'
+    values = targets(config, [0, math.pi / 2, 0, 0])
+    assert values['position'] == pytest.approx([0, 0.15, 0, 0])
+    assert values['velocity'] == pytest.approx([0] * 4, abs=1e-14)
+    validate_settings(config, Limits())
+
+
+@pytest.mark.parametrize('changes', [
+    {'mode': 'typo'}, {'Leg_1_Hip.enabled': 'true'}, {'Leg_1_Hip.kp': math.nan},
+    {'Leg_1_Hip.kp': 30.1}, {'Leg_1_Hip.kd': -0.1}, {'Leg_1_Hip.position': 2.0},
+    {'Leg_1_Hip.amplitude': -1.0}, {'Leg_1_Hip.amplitude': 2.0},
+    {'Leg_1_Hip.frequency': 0.0}, {'Leg_1_Hip.frequency': 10.0},
+    {'Leg_1_Hip.frequency': 3.0}])
+def test_reject_invalid_commissioning(changes):
     with pytest.raises(ValueError):
-        Gait(frequency, [amplitude] * 4, [0] * 4, [0] * 4, [1] * 4, Limits())
+        validate_settings(settings(**{'mode': 'sinusoidal', **changes}), Limits())
+
+
+def test_idle_and_deselection_release_without_gain_ramp_down():
+    previous = dict(position=[0.2] * 4, velocity=[1.0] * 4, effort=[1.0] * 4,
+                    kp=[10.0] * 4, kd=[1.0] * 4)
+    desired = cmd(kp=[0, 10, 10, 10], kd=[0, 1, 1, 1], effort=[0, 1, 1, 1])
+    values = Limits().slew(previous, desired, 0.02)
+    assert all(values[key][0] == 0 for key in ('velocity', 'effort', 'kp', 'kd'))
+    assert values['kp'][1:] == [10] * 3
+
+
+def test_calibration_selection():
+    assert selected_indices(['all']) == [0, 1, 2, 3]
+    assert selected_indices(['2', 'Leg_4_Hip']) == [1, 3]
+    for bad in ([], ['0'], ['1', '1'], ['all', '2'], ['Leg_1_Knee']):
+        with pytest.raises(ValueError):
+            selected_indices(bad)
+
+
+@pytest.mark.parametrize('sequence', ['[2.71, 5.50, 2.32, 6.22] # zero\n',
+                                    '\n      - 2.71\n      - 5.50\n      - 2.32\n      - 6.22\n'])
+def test_calibration_save_preserves_mapping_and_detects_external_edit(tmp_path, sequence):
+    original = ('# hardware\nmotor_driver_node:\n  ros__parameters:\n'
+                '    encoder_offsets: ' + sequence + '    motor_ids: [0, 3, 4, 2]\n'
+                '    directions: [1.0, -1.0, -1.0, -1.0]\n')
+    path = tmp_path / 'hardware.yaml'
+    path.write_text(original)
+    updated = save_offsets(path, original, [2.71, 7.25, 2.32, 6.22])
+    data = yaml.safe_load(updated)['motor_driver_node']['ros__parameters']
+    assert data['encoder_offsets'] == [2.71, 7.25, 2.32, 6.22]
+    assert data['motor_ids'] == [0, 3, 4, 2]
+    assert data['directions'] == [1, -1, -1, -1]
+    assert updated.startswith('# hardware\n')
+    assert path.with_name('hardware.yaml.bak').read_text() == original
+    with pytest.raises(ValueError, match='externally'):
+        save_offsets(path, original, [0] * 4)
+    assert path.read_text() == updated
+    assert yaml.safe_load(replace_offsets(updated, [0] * 4))['motor_driver_node']['ros__parameters']['encoder_offsets'] == [0] * 4
+
+
+@pytest.fixture
+def ros_context(tmp_path, monkeypatch):
+    monkeypatch.setenv('ROS_LOG_DIR', str(tmp_path / 'ros'))
+    monkeypatch.setenv('ROS_DOMAIN_ID', '175')
+    monkeypatch.setenv('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')
+    rclpy.init(args=[])
+    yield
+    rclpy.shutdown()
+
+
+def test_live_updates_are_atomic_and_setup_requires_disabled(ros_context):
+    node = CommissioningNode()
+    try:
+        def update(**values):
+            return node.set_parameters_atomically([Parameter(k, value=v) for k, v in values.items()])
+        assert not update(mode='position').successful
+        node.state, node.state_time = 'DISABLED', time.monotonic()
+        assert update(**{'mode': 'position', 'Leg_1_Hip.enabled': True}).successful
+        node.state = 'ARMED'
+        assert not update(**{'Leg_2_Hip.enabled': True}).successful
+        assert update(**{'Leg_1_Hip.kp': 2.0}).successful
+        assert not update(**{'Leg_1_Hip.kp': 3.0, 'Leg_2_Hip.kd': 9.0}).successful
+        assert node.settings['Leg_1_Hip.kp'] == node.get_parameter('Leg_1_Hip.kp').value == 2.0
+        assert update(mode='idle').successful
+        assert not update(**{'limits.kp': 99.0}).successful
+    finally:
+        node.destroy_node()
+
+
+def test_zero_capture_requires_fresh_stationary_feedback_and_preserves_other_zeros(tmp_path, ros_context):
+    path = tmp_path / 'hardware.yaml'
+    config = dict(ports=['unused'] * 4, motor_ids=[0, 3, 4, 2],
+                  directions=[1.0, -1.0, -1.0, -1.0], gear_ratios=[6.33] * 4,
+                  encoder_offsets=[2.71, 5.5, 2.32, 6.22])
+    path.write_text(yaml.safe_dump({'motor_driver_node': {'ros__parameters': config}}))
+    node = CalibrationNode(path)
+    try:
+        node.verify_driver = lambda: None  # Exercise capture without a motor driver.
+        node.count_publishers = lambda _: 1
+        with pytest.raises(ValueError, match='fresh'):
+            node.zero([1])
+        now = time.monotonic()
+        for i in range(61):
+            node.samples.append((now - 0.6 + i * 0.01, [3.0, 6.0, 2.0, 7.0], [0.0] * 4))
+        node.zero([1, 3])
+        assert node.offsets == [2.71, 6.0, 2.32, 7.0]
+        assert yaml.safe_load(path.read_text())['motor_driver_node']['ros__parameters'] == config
+        node.samples[-1][2][0] = 1.0
+        with pytest.raises(ValueError, match='moving'):
+            node.zero([0, 2])
+        assert node.offsets == [2.71, 6.0, 2.32, 7.0]
+        node.samples[-1][2][0] = 0.0
+        node.zero([0, 1, 2, 3])
+        assert node.offsets == [3.0, 6.0, 2.0, 7.0]
+        node.samples.clear()
+        node.samples.append((now - 1, [3.0, 6.0, 2.0, 7.0], [0.0] * 4))
+        with pytest.raises(ValueError, match='fresh'):
+            node.zero([0])
+    finally:
+        node.destroy_node()

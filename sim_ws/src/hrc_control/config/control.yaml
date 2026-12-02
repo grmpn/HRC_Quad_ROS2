@@ -15,18 +15,15 @@
     limits.feedback_velocity: 12.0
     limits.position_margin: 0.15
 
-gait_test_node:
+commissioning_node:
   ros__parameters:
     rate: 50.0
-    frequency: 1.5
-    amplitude: [0.12, 0.12, 0.12, 0.12]
-    phase_offsets: [0.0, 3.141592653589793, 0.0, 3.141592653589793]
-    nominal: [0.0, 0.0, 0.0, 0.0]
-    # URDF signs for the baseline diagonal hip pattern, not encoder directions.
-    gait_signs: [1.0, -1.0, 1.0, 1.0]
-    kp: 30.0
-    kd: 1.0
-    input_timeout: 0.25
+    mode: idle  # idle | position | sinusoidal
+    # Each hip has the same independently adjustable parameters. Joint-side SI units.
+    Leg_1_Hip: {enabled: false, position: 0.0, amplitude: 0.05, frequency: 0.5, kp: 0.0, kd: 0.0}
+    Leg_2_Hip: {enabled: false, position: 0.0, amplitude: 0.05, frequency: 0.5, kp: 0.0, kd: 0.0}
+    Leg_3_Hip: {enabled: false, position: 0.0, amplitude: 0.05, frequency: 0.5, kp: 0.0, kd: 0.0}
+    Leg_4_Hip: {enabled: false, position: 0.0, amplitude: 0.05, frequency: 0.5, kp: 0.0, kd: 0.0}
 
 safety_node:
   ros__parameters:

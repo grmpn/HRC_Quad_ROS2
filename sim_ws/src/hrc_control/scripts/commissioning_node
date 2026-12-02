@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from hrc_control.keyboard import main
+from hrc_control.commissioning import main
 
 if __name__ == '__main__':
     main()

@@ -16,9 +16,9 @@ os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
 
 import rclpy
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
-from geometry_msgs.msg import TwistStamped
 from hrc_interfaces.msg import JointCommand
 from rclpy.parameter import Parameter
+from rclpy.parameter_client import AsyncParameterClient
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
 from std_srvs.srv import SetBool, Trigger
@@ -37,7 +37,7 @@ class Acceptance:
         os.environ['ROS_LOG_DIR'] = str(self.directory / 'ros')
         self.processes, self.logs = {}, []
         self.states, self.safe, self.raw, self.feedback, self.statuses = [], [], [], [], []
-        self.timings, self.direction, self.publish_input = {}, 0.0, True
+        self.timings = {}
         rclpy.init()
         self.node = rclpy.create_node('sim_acceptance', parameter_overrides=[Parameter('use_sim_time', value=True)])
         for topic, kind, target in [('/controller/state', String, self.states),
@@ -47,8 +47,7 @@ class Acceptance:
                                    ('/motor_status', DiagnosticArray, self.statuses)]:
             self.node.create_subscription(kind, topic, lambda msg, target=target: target.append((time.monotonic(), msg)), COMMAND_QOS)
         self.node.create_subscription(DiagnosticArray, '/controller/timing', self.on_timing, 10)
-        self.input_pub = self.node.create_publisher(TwistStamped, '/cmd_vel', COMMAND_QOS)
-        self.node.create_timer(0.05, self.input_tick)
+        self.parameters = AsyncParameterClient(self.node, '/commissioning_node')
         self.enable_client = self.node.create_client(SetBool, '/controller/enable')
         self.reset_client = self.node.create_client(Trigger, '/controller/reset_fault')
         self.results = []
@@ -57,12 +56,14 @@ class Acceptance:
         for status in msg.status:
             self.timings[status.name] = {kv.key: kv.value for kv in status.values}
 
-    def input_tick(self):
-        if self.publish_input:
-            msg = TwistStamped()
-            msg.header.stamp = self.node.get_clock().now().to_msg()
-            msg.twist.linear.x = self.direction
-            self.input_pub.publish(msg)
+    def configure(self, expected=True, **values):
+        assert self.parameters.wait_for_services(timeout_sec=5)
+        future = self.parameters.set_parameters_atomically([
+            Parameter(name, value=value) for name, value in values.items()])
+        self.until(future.done)
+        result = future.result().result
+        assert result.successful == expected, result.reason
+        self.spin(0.15)
 
     def start(self, name):
         log = (self.directory / f'{name}-{len(self.logs)}.log').open('w')
@@ -145,7 +146,7 @@ class Acceptance:
         print('PASS:', text, flush=True)
 
     def run(self):
-        for name in ('sim_node', 'gait_test_node', 'safety_node'):
+        for name in ('sim_node', 'commissioning_node', 'safety_node'):
             self.start(name)
         self.until(lambda: len(self.feedback) > 100 and self.state == 'DISABLED')
         self.spin(0.5)
@@ -157,36 +158,55 @@ class Acceptance:
         recorder_log = (self.directory / 'bag.log').open('w')
         self.logs.append(recorder_log)
         self.processes['bag'] = subprocess.Popen(['ros2', 'bag', 'record', '-o', str(self.directory / 'bag'),
-            '/cmd_vel', '/joint_commands', '/joint_commands_safe', '/joint_states', '/motor_status',
+            '/joint_commands', '/joint_commands_safe', '/joint_states', '/motor_status',
             '/controller/state', '/controller/timing', '/clock'], stdout=recorder_log, stderr=subprocess.STDOUT)
+        assert all(v == 0 for _, msg in self.raw for v in (*msg.kp, *msg.kd))
+        self.configure(**{'mode': 'position', 'Leg_2_Hip.enabled': True,
+                          'Leg_2_Hip.position': 0.05, 'Leg_2_Hip.kp': 2.0, 'Leg_2_Hip.kd': 0.2})
         self.arm()
-        start = len(self.raw)
-        self.direction = 1.0
-        self.spin(3)
-        self.direction = -1.0
-        self.spin(3)
-        self.direction = 0.0
-        self.spin(0.4)
-        positions = [list(msg.position) for _, msg in self.raw[start:]]
-        assert all(max(p[i] for p in positions) - min(p[i] for p in positions) > 0.20 for i in range(4))
-        assert max(abs(a - b) for p, q in zip(positions, positions[1:]) for a, b in zip(p, q)) < 0.05
-        stopped = list(self.raw[-1][1].position)
-        self.spin(0.4)
-        assert list(self.raw[-1][1].position) == stopped
+        self.spin(0.5)
+        assert list(self.raw[-1][1].position) == [0.0, 0.05, 0.0, 0.0]
+        assert list(self.safe[-1][1].kp) == [0.0, 2.0, 0.0, 0.0]
+        assert all(self.feedback[-1][1].effort[i] == 0 for i in (0, 2, 3))
+        self.configure(**{'Leg_2_Hip.kp': 4.0, 'Leg_2_Hip.kd': 0.4})
+        self.spin(0.3)
+        assert self.safe[-1][1].kp[1] == 4.0
+        self.configure(expected=False, **{'Leg_2_Hip.kp': 31.0, 'Leg_2_Hip.kd': 0.8})
+        assert self.raw[-1][1].kd[1] == 0.4  # Atomic rejection preserves both gains.
+        self.configure(expected=False, **{'Leg_1_Hip.enabled': True})
+        self.configure(expected=False, mode='sinusoidal')
+        self.passed('Single-joint position control, independent live gains, atomic validation and armed setup lock')
+
+        self.configure(mode='idle')
+        self.spin(0.1)
+        assert all(v == 0 for v in (*self.safe[-1][1].kp, *self.safe[-1][1].kd, *self.safe[-1][1].effort))
         assert self.state == 'ARMED'
+        self.call(self.enable_client, SetBool.Request(data=False))
+        self.until(lambda: self.state == 'DISABLED')
+        self.spin(0.15)
+        self.configure(**{'mode': 'sinusoidal', 'Leg_1_Hip.enabled': True,
+                          'Leg_1_Hip.kp': 3.0, 'Leg_1_Hip.kd': 0.3})
+        start = len(self.raw)
+        self.arm()
+        self.spin(3)
+        positions = [list(msg.position) for _, msg in self.raw[start:]]
+        assert all(max(p[i] for p in positions) - min(p[i] for p in positions) > 0.095 for i in (0, 1))
+        assert all(msg.kp[2] == msg.kp[3] == msg.kd[2] == msg.kd[3] == 0 for _, msg in self.raw[start:])
         assert max(abs(t) for _, msg in self.feedback for t in msg.effort[:4]) <= 5.00001
-        self.passed('Forward/reverse continuous trajectories; stop holds phase; total simulated torque <=5 Nm')
-        safe_values = [msg for _, msg in self.safe if msg.enable]
-        assert max(abs(a-b) for p,q in zip(safe_values,safe_values[1:]) for a,b in zip(p.position,q.position)) <= 0.040001
+        self.passed('Idle releases all gains; selected hips follow sinusoids; unselected hips remain zero torque')
+        # Rearming seeds the ramp from fresh measured feedback, not the old target.
+        assert max(abs(a-b) for (_, p), (_, q) in zip(self.safe, self.safe[1:])
+                   if p.enable and q.enable for a, b in zip(p.position, q.position)) <= 0.040001
         self.passed('Safe position targets obey 2 rad/s slew at 50 Hz')
 
-        self.direction = 1.0
-        self.spin(0.4)
-        self.publish_input = False
-        self.spin(0.5)
-        assert all(v == 0 for v in self.raw[-1][1].velocity)
-        self.passed('Keyboard/input source timeout freezes phase')
-        self.publish_input, self.direction = True, 0.0
+        # Measure a full healthy window before intentionally pausing/killing nodes.
+        self.spin(5.5)
+        nominal_timings = self.timings.copy()
+        for name in ('sim_node', 'commissioning_node', 'safety_node'):
+            timing = nominal_timings['hrc/timing/' + name]
+            measured, target = float(timing['measured_hz']), float(timing['target_hz'])
+            assert measured >= 0.85 * target, (name, timing)
+        self.passed('Healthy-window measured loop rates >=85% of configured rates on this host')
 
         duplicate_log = (self.directory / 'duplicate.log').open('w')
         self.logs.append(duplicate_log)
@@ -195,16 +215,16 @@ class Acceptance:
         assert self.processes['sim_node'].poll() is None
         self.passed('Second backend rejected by per-domain ownership lock')
 
-        self.stop('gait_test_node')
+        self.stop('commissioning_node')
         self.until(lambda: self.state.startswith('FAULT:'))
         self.until(lambda: not self.safe[-1][1].enable)
         denied = self.call(self.enable_client, SetBool.Request(data=True))
         assert not denied.success
-        self.start('gait_test_node')
+        self.start('commissioning_node')
         self.spin(1.0)
         assert self.state.startswith('FAULT:')
         self.reset()
-        self.passed('Lost gait commands latch fault; restart cannot rearm; manual reset stays disabled')
+        self.passed('Lost commissioning commands latch fault; restart cannot rearm; manual reset stays disabled')
 
         self.arm()
         self.stop('safety_node')
@@ -240,7 +260,7 @@ class Acceptance:
         self.passed('Injected motor-error diagnostics latch safety fault')
 
         # Replace the raw trajectory source; malformed messages must never reach actuators.
-        self.stop('gait_test_node')
+        self.stop('commissioning_node')
         raw_pub = self.node.create_publisher(JointCommand, '/joint_commands', COMMAND_QOS)
         raw_msg = JointCommand(joint_names=[f'Leg_{i}_Hip' for i in range(1, 5)], enable=True,
                                kp=[1.0]*4, kd=[0.1]*4)
@@ -267,12 +287,7 @@ class Acceptance:
         assert '/joint_states' in info.stdout and '/joint_commands_safe' in info.stdout and '/clock' in info.stdout
         (self.directory / 'bag-info.txt').write_text(info.stdout)
         self.passed('rosbag2 records commands, states, diagnostics, timing and clock')
-        for name in ('sim_node', 'gait_test_node', 'safety_node'):
-            timing = self.timings['hrc/timing/' + name]
-            measured, target = float(timing['measured_hz']), float(timing['target_hz'])
-            assert measured >= 0.85 * target, (name, timing)
-        self.passed('Measured loop rates >=85% of configured rates on this host')
-        summary = {'checks': self.results, 'timing': self.timings, 'artifacts': str(self.directory)}
+        summary = {'checks': self.results, 'timing': nominal_timings, 'artifacts': str(self.directory)}
         (self.directory / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         print(json.dumps(summary, indent=2), flush=True)
 

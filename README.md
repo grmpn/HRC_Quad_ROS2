@@ -7,13 +7,14 @@ ROS 2 Jazzy / Gazebo Harmonic / RViz2 workspace on Ubuntu 24.04, copied from
 ROS packages: meshes, corrected and original URDFs, launch/configuration files,
 package metadata, and export-fix tools. `Archive/` retains the original CAD,
 STL, and older robot descriptions. `legacy_ros1/` files are historical references.
-The ROS sinusoidal control stack and its self-contained MuJoCo backend are also
+The ROS commissioning/control stack and its self-contained MuJoCo backend are also
 in `sim_ws/src/`. Training artifacts remain separate in `~/dev/HRC_Quad_RL`.
 
-For the control MVP, start with [simulation, arming, recording and validation
-commands](docs/CONTROL.md). For USB/RS-485 motor commissioning, see the
-[hardware setup guide](docs/HARDWARE_SETUP.md). Hardware arming is blocked until
-calibration and the physical E-stop are verified.
+Start with the [encoder calibration and commissioning guide](docs/COMMISSIONING.md)
+for zeroing hips, selecting joints and tuning position/sinusoidal control.
+See [CONTROL.md](docs/CONTROL.md) for simulation and validation, and the
+[hardware setup reference](docs/HARDWARE_SETUP.md) for SDK, USB/RS-485 and power
+setup. The commissioning node replaces the gait and keyboard test.
 
 The packages build successfully with the system Python 3.12 interpreter. This
 machine currently lacks the declared runtime dependencies `ros_gz_sim`,

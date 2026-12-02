@@ -31,6 +31,7 @@ class MotorDriver : public rclcpp::Node {
  public:
   MotorDriver() : Node("motor_driver_node") {
     if (get_parameter("use_sim_time").as_bool()) throw std::runtime_error("Hardware requires use_sim_time=false");
+    calibration_mode_ = declare_parameter("calibration_mode", false);
     if (!declare_parameter("hardware_configured", false) || !declare_parameter("estop_verified", false))
       throw std::runtime_error("Hardware blocked: complete docs/HARDWARE_SETUP.md and configure hardware_configured/estop_verified");
     const auto ports = declare_parameter<std::vector<std::string>>("ports", {"", "", "", ""});
@@ -72,8 +73,11 @@ class MotorDriver : public rclcpp::Node {
     feedback_pub_ = create_publisher<sensor_msgs::msg::JointState>("/joint_states", qos);
     status_pub_ = create_publisher<Diagnostic>("/motor_status", qos);
     timing_pub_ = create_publisher<Diagnostic>("/controller/timing", 10);
-    subscription_ = create_subscription<Command>("/joint_commands_safe", qos,
-        [this](Command::ConstSharedPtr msg) { receive(*msg); });
+    if (calibration_mode_)
+      encoder_pub_ = create_publisher<sensor_msgs::msg::JointState>("/calibration/encoders", qos);
+    else
+      subscription_ = create_subscription<Command>("/joint_commands_safe", qos,
+          [this](Command::ConstSharedPtr msg) { receive(*msg); });
     parameter_guard_ = add_on_set_parameters_callback([](const std::vector<rclcpp::Parameter> &) {
       rcl_interfaces::msg::SetParametersResult result;
       result.successful = false;
@@ -84,7 +88,9 @@ class MotorDriver : public rclcpp::Node {
     timer_ = create_wall_timer(std::chrono::duration<double>(1 / rate_), [this] { tick(); });
     status_timer_ = create_wall_timer(std::chrono::milliseconds(100), [this] { publish_status(); });
     timing_timer_ = create_wall_timer(std::chrono::seconds(1), [this] { publish_timing(); });
-    RCLCPP_INFO(get_logger(), "DISABLED: four GO-M8010-6 motors configured; awaiting fresh feedback and explicit arming");
+    RCLCPP_INFO(get_logger(), "%s", calibration_mode_ ?
+        "CALIBRATION: zero effort/gains only; no command subscription; estimated position limits bypassed" :
+        "DISABLED: four GO-M8010-6 motors configured; awaiting fresh feedback and explicit arming");
   }
 
   ~MotorDriver() override { zero_all(); }
@@ -140,7 +146,7 @@ class MotorDriver : public rclcpp::Node {
     cmd.mode = queryMotorMode(cmd.motorType, MotorMode::FOC);
     cmd.id = ids_[i];
     cmd.q = cmd.dq = cmd.tau = cmd.kp = cmd.kd = 0;
-    if (active) {
+    if (active && !calibration_mode_) {
       const auto &cal = calibration_[i];
       double scale = hrc::torque_scale(command_.effort[i], command_.kp[i], command_.kd[i],
                                      command_.position[i] - q_[i], command_.velocity[i] - dq_[i], torque_limit_);
@@ -192,13 +198,16 @@ class MotorDriver : public rclcpp::Node {
         trip("missing/corrupt/wrong-ID motor feedback");
         continue;
       }
+      rotor_q_[i] = data.q;
+      rotor_dq_[i] = data.dq;
+      rotor_tau_[i] = data.tau;
       q_[i] = calibration_[i].position(data.q);
       dq_[i] = calibration_[i].velocity(data.dq);
       tau_[i] = calibration_[i].effort(data.tau);
       temperatures_[i] = data.temp;
       errors_[i] = data.merror;
       bool healthy = std::isfinite(q_[i]) && std::isfinite(dq_[i]) && std::isfinite(tau_[i]) &&
-        q_[i] >= lower_[i] - margin_ && q_[i] <= upper_[i] + margin_ &&
+        (calibration_mode_ || (q_[i] >= lower_[i] - margin_ && q_[i] <= upper_[i] + margin_)) &&
         std::abs(dq_[i]) <= measured_velocity_ && std::abs(tau_[i]) <= torque_limit_ * 1.1 &&
         data.temp < temperature_limit_ && data.merror == 0;
       if (!healthy) { feedback_ok_ = false; trip("motor fault or measured hard limit"); }
@@ -215,6 +224,12 @@ class MotorDriver : public rclcpp::Node {
       msg.velocity.assign(dq_.begin(), dq_.end());
       msg.effort.assign(tau_.begin(), tau_.end());
       feedback_pub_->publish(msg);
+      if (encoder_pub_) {
+        msg.position.assign(rotor_q_.begin(), rotor_q_.end());
+        msg.velocity.assign(rotor_dq_.begin(), rotor_dq_.end());
+        msg.effort.assign(rotor_tau_.begin(), rotor_tau_.end());
+        encoder_pub_->publish(msg);
+      }
     }
     if (fault_ != old_fault) publish_status();
   }
@@ -234,6 +249,7 @@ class MotorDriver : public rclcpp::Node {
     backend.message = fault_.empty() ? (enabled_ ? "enabled" : "disabled") : fault_;
     value(backend, "enabled", enabled_ ? "true" : "false");
     value(backend, "backend", "unitree");
+    value(backend, "calibration_mode", calibration_mode_ ? "true" : "false");
     msg.status.push_back(backend);
     for (size_t i = 0; i < 4; ++i) {
       Status status = backend;
@@ -272,16 +288,18 @@ class MotorDriver : public rclcpp::Node {
   std::vector<int64_t> ids_;
   std::vector<double> lower_, upper_;
   std::array<double, 4> q_{}, dq_{}, tau_{};
+  std::array<double, 4> rotor_q_{}, rotor_dq_{}, rotor_tau_{};
   std::array<int, 4> temperatures_{}, errors_{};
   double velocity_limit_, torque_limit_, kp_limit_, kd_limit_, measured_velocity_, margin_;
   double temperature_limit_, timeout_, rate_;
   bool have_command_ = false, feedback_ok_ = false, enabled_ = false;
+  bool calibration_mode_ = false;
   int64_t last_stamp_ = -1;
   std::string fault_;
   Command command_;
   Steady::time_point received_{}, feedback_time_{}, last_tick_{};
   std::deque<double> intervals_;
-  rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr feedback_pub_;
+  rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr feedback_pub_, encoder_pub_;
   rclcpp::Publisher<Diagnostic>::SharedPtr status_pub_, timing_pub_;
   rclcpp::Subscription<Command>::SharedPtr subscription_;
   rclcpp::TimerBase::SharedPtr timer_, status_timer_, timing_timer_;

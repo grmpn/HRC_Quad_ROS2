@@ -1,4 +1,4 @@
-"""Launch the gait stack with exactly one MuJoCo backend."""
+"""Launch commissioning with exactly one MuJoCo backend."""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, EmitEvent, RegisterEventHandler
 from launch.event_handlers import OnProcessExit
@@ -13,7 +13,7 @@ def generate_launch_description():
     config = LaunchConfiguration('config')
     common = [config, {'use_sim_time': True}]
     nodes = [Node(package='hrc_control', executable=name, output='screen', parameters=common)
-             for name in ('gait_test_node', 'safety_node')]
+             for name in ('commissioning_node', 'safety_node')]
     nodes.append(Node(package='hrc_control', executable='sim_node', output='screen',
                       parameters=common + [{'fixed': ParameterValue(LaunchConfiguration('fixed'), value_type=bool),
                                             'viewer': ParameterValue(LaunchConfiguration('viewer'), value_type=bool)}]))
