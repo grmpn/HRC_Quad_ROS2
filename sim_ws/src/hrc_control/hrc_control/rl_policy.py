@@ -1,0 +1,186 @@
+"""Run a compatible no-IMU ONNX policy through the existing safety supervisor."""
+import math
+from pathlib import Path
+import time
+
+from ament_index_python.packages import get_package_share_directory
+from onnx_policy import MotorPolicy
+from rclpy.node import Node
+from sensor_msgs.msg import JointState
+from std_msgs.msg import Float64, String
+
+from .common import (COMMAND_QOS, StampGuard, Timing, command, freeze_parameters,
+                     load_limits, parameter, positive, spin_main)
+from .core import FIELDS, NAMES
+
+
+def policy_path(selection, override):
+    """Resolve installed presets or an arbitrary absolute ONNX path."""
+    if override:
+        path = Path(override).expanduser()
+        if not path.is_absolute():
+            raise ValueError('policy_path must be absolute')
+    else:
+        if selection not in ('initial', 'domain_randomized'):
+            raise ValueError('policy must be initial or domain_randomized, or supply policy_path')
+        path = Path(get_package_share_directory('hrc_control')) / 'policy' / f'{selection}.onnx'
+    if not path.is_file():
+        raise ValueError(f'Policy file does not exist: {path}')
+    return path
+
+
+class RLPolicyNode(Node):
+    """Sample measured hips at 50 Hz; require fresh commands and explicit arming."""
+
+    def __init__(self):
+        super().__init__('rl_policy_node')
+        self.limits = load_limits(self)
+        path = policy_path(parameter(self, 'policy', 'domain_randomized'),
+                           parameter(self, 'policy_path', ''))
+        self.policy = MotorPolicy(path)
+        self.period = self.policy.contract['control_dt']
+        self.kp = positive(self, 'kp', 30.0)
+        self.kd = positive(self, 'kd', 1.0)
+        if self.kp > self.limits.kp or self.kd > self.limits.kd:
+            raise ValueError('Policy gains exceed configured limits')
+        self.feedback_timeout = positive(self, 'feedback_timeout', 0.15)
+        self.command_timeout = positive(self, 'forward_timeout', 0.3)
+        self.state_timeout = positive(self, 'state_timeout', 0.35)
+        self.max_gap = positive(self, 'history_timeout', 0.06)
+        if self.max_gap <= self.period:
+            raise ValueError('history_timeout must exceed the 20 ms policy period')
+        self.feedback_stamp = StampGuard(self, self.feedback_timeout)
+        self.feedback = None
+        self.feedback_time = self.forward_time = self.state_time = -math.inf
+        self.forward, self.state = 0.0, ''
+        self.last_sample = self.last_tick = None
+        self.last_wall = None
+        self.blocked, self.reason = False, ''
+        self.pub = self.create_publisher(type(command(self)), '/joint_commands', COMMAND_QOS)
+        self.create_subscription(JointState, '/joint_states', self.on_feedback, COMMAND_QOS)
+        self.create_subscription(Float64, '/policy/forward_command', self.on_forward, COMMAND_QOS)
+        self.create_subscription(String, '/controller/state', self.on_state, 1)
+        self.timing = Timing(self, 1 / self.period)
+        # Sample in the backend's time domain, but watch pauses using steady time.
+        self.create_timer(self.period, self.tick)
+        self.create_timer(self.period, self.watchdog, clock=self.timing.clock)
+        freeze_parameters(self)
+        self.get_logger().info(f'Loaded {path}; publish forward_command and explicitly arm to run')
+
+    def clear_history(self):
+        self.policy.reset()
+        self.last_sample = self.last_tick = self.last_wall = None
+
+    def on_state(self, msg):
+        if msg.data != self.state:
+            self.clear_history()
+        self.state, self.state_time = msg.data, time.monotonic()
+        if self.state == 'DISABLED' or self.state.startswith('FAULT:'):
+            self.blocked = False
+
+    def on_forward(self, msg):
+        if not math.isfinite(msg.data) or abs(msg.data) > 0.3:
+            self.forward_time = -math.inf
+            self.stop('Forward command must be finite and within [-0.3, 0.3] m/s')
+            return
+        self.forward, self.forward_time = msg.data, time.monotonic()
+
+    def on_feedback(self, msg):
+        try:
+            if len(set(msg.name)) != len(msg.name):
+                raise ValueError('duplicate joint names')
+            indices = [msg.name.index(name) for name in NAMES]
+            values = [[float(vector[i]) for i in indices]
+                      for vector in (msg.position, msg.velocity, msg.effort)]
+            error = self.limits.feedback_error(*values) or self.feedback_stamp.check(msg.header.stamp)
+            if error:
+                raise ValueError(error)
+        except (ValueError, IndexError) as error:
+            self.feedback = None
+            self.stop(f'Invalid hip feedback: {error}')
+            return
+        self.feedback, self.feedback_time = values, time.monotonic()
+
+    def readiness(self):
+        now = time.monotonic()
+        for stamp, timeout, label in (
+                (self.feedback_time, self.feedback_timeout, 'hip feedback'),
+                (self.forward_time, self.command_timeout, 'forward command'),
+                (self.state_time, self.state_timeout, 'supervisor state')):
+            if now - stamp > timeout:
+                return 'Waiting for fresh ' + label
+        if self.feedback is None:
+            return 'Waiting for valid hip feedback'
+        age = (self.get_clock().now().nanoseconds - self.feedback_stamp.last) / 1e9
+        if not -0.05 <= age <= self.feedback_timeout:
+            return 'Feedback timestamp outside current clock window'
+        if self.count_publishers('/policy/forward_command') != 1:
+            return 'Expected exactly one forward command publisher'
+        if self.state not in ('ARMED', 'DISABLED') and not self.state.startswith('FAULT:'):
+            return 'Unknown supervisor state'
+        if self.blocked:
+            return 'Waiting for supervisor disarm after interruption'
+        return ''
+
+    def stop(self, reason):
+        """Release torque and prevent resuming through a stale ARMED state."""
+        self.clear_history()
+        if self.state == 'ARMED':
+            self.blocked = True
+        if self.get_clock().now().nanoseconds > 0:
+            self.pub.publish(command(self))
+        if reason != self.reason:
+            self.get_logger().warning(reason)
+            self.reason = reason
+
+    def watchdog(self):
+        error = self.readiness()
+        if self.last_wall is not None and time.monotonic() - self.last_wall > self.max_gap:
+            error = 'Policy clock/loop stalled'
+        if error:
+            self.stop(error)
+
+    def tick(self):
+        self.timing.tick()
+        stamp = self.get_clock().now().nanoseconds
+        if stamp <= 0:
+            return
+        error = self.readiness()
+        if error:
+            self.stop(error)
+            return
+        if self.state != 'ARMED':
+            self.clear_history()
+            # Fresh zero-gain requests keep supervisor arming/reset available.
+            self.pub.publish(command(self, enable=True))
+            self.reason = ''
+            return
+        now = time.monotonic()
+        if self.last_tick is not None and (not 0 < (stamp - self.last_tick) / 1e9 <= self.max_gap
+                                          or now - self.last_wall > self.max_gap):
+            self.stop('Policy sampling interrupted; history discarded')
+            return
+        if self.last_sample is not None and self.feedback_stamp.last <= self.last_sample:
+            self.stop('No new hip feedback for policy tick')
+            return
+        try:
+            targets = self.policy(*self.feedback, self.forward)
+            values = {key: [0.0] * 4 for key in FIELDS}
+            values.update(position=[float(v) for v in targets], kp=[self.kp] * 4, kd=[self.kd] * 4)
+            msg = command(self, values, enable=True)
+            error = self.limits.command_error(msg)
+            if error:
+                raise ValueError(error)
+            # Discard a late result instead of issuing an old observation's action.
+            if time.monotonic() - now > self.period:
+                raise ValueError('inference exceeded 20 ms')
+        except Exception as error:
+            self.stop(f'Policy inference failed: {error}')
+            return
+        self.last_tick, self.last_wall, self.last_sample = stamp, now, self.feedback_stamp.last
+        self.reason = ''
+        self.pub.publish(msg)
+
+
+def main():
+    spin_main(RLPolicyNode)

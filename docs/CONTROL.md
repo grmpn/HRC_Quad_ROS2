@@ -3,6 +3,8 @@
 Start with the [calibration and commissioning guide](COMMISSIONING.md) for
 zeroing encoders, selecting joints and tuning position/sinusoidal control.
 The gait and keyboard nodes have been replaced by `commissioning_node`.
+For learned control, [RL_POLICY.md](RL_POLICY.md) runs `rl_policy_node` in its
+place with either bundled policy or a compatible custom ONNX model.
 
 ```text
 commissioning_node → /joint_commands → safety_node → /joint_commands_safe
@@ -114,7 +116,7 @@ This is not an instantaneous device-side torque cap; see
 The [model notes](../sim_ws/src/hrc_control/model/README.md) describe unchanged
 CAD dynamics, passive springs and provisional contact settings.
 
-Future controllers replace `commissioning_node`, publishing complete stamped
+Alternative controllers replace `commissioning_node`, publishing complete stamped
 commands at 50 Hz to `/joint_commands` with reliable, volatile, depth-one QoS.
 They must use the backend's clock, never publish `/joint_commands_safe`, and
 never request backend reset.
@@ -144,6 +146,12 @@ source sim_ws/install/setup.bash
 (cd sim_ws && colcon test-result --verbose)
 .venv/bin/python tools/validate_sim.py
 ```
+
+For RL interface/history and stop/rearm checks, install `requirements-rl.txt`
+as described in [RL_POLICY.md](RL_POLICY.md), then run
+`.venv/bin/python -m pytest -q sim_ws/src/hrc_control/test/test_rl_policy.py`.
+Install `onnx==1.20.1` in that environment to include the custom-model export
+checks. The system-Python colcon run skips RL tests when ONNX Runtime is absent.
 
 The acceptance script uses localhost ROS domain 173 (`HRC_TEST_DOMAIN` overrides
 it), writes logs/bags under `/tmp/hrc-sim-acceptance-*`, and opens no motor ports.

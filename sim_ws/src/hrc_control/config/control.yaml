@@ -25,6 +25,17 @@ commissioning_node:
     Leg_3_Hip: {enabled: false, position: 0.0, amplitude: 0.05, frequency: 0.5, kp: 0.0, kd: 0.0}
     Leg_4_Hip: {enabled: false, position: 0.0, amplitude: 0.05, frequency: 0.5, kp: 0.0, kd: 0.0}
 
+rl_policy_node:
+  ros__parameters:
+    policy: domain_randomized  # initial | domain_randomized
+    policy_path: ""  # Absolute compatible ONNX path overrides the bundled policy.
+    kp: 30.0
+    kd: 1.0
+    feedback_timeout: 0.15
+    forward_timeout: 0.3
+    state_timeout: 0.35
+    history_timeout: 0.06  # Discard history and disarm after a sampling gap.
+
 safety_node:
   ros__parameters:
     rate: 50.0

@@ -7,6 +7,10 @@ contain the complete deterministic actor, learned weights, observation statistic
 and output mapping. Loading one with ONNX Runtime reconstructs the inference
 network; training libraries and the critic are unnecessary for deployment.
 
+For build, launch, speed commands and arming, see the short
+[ROS 2 run guide](../docs/RL_POLICY.md). The installed node accepts either bundled
+model or any compatible ONNX file through `policy_path`.
+
 | File | Source under `HRC_Quad_RL/experiments/mujoco-rl/runs/` | Training transitions |
 | --- | --- | --- |
 | `initial.onnx` | `no-imu-forward-20261201/actor.onnx`, exported from `latest.pkl` | 15,052,800 |
@@ -19,8 +23,10 @@ identical interfaces and architecture, with different weights and statistics.
 Each matching `.json` preserves the original export contract and checkpoint
 SHA-256. `domain_randomized.json` also records the training randomization ranges.
 The original `initial.json` predates that metadata field; its source run used
-fixed physics. `onnx_policy.py` is an unchanged copy of the RL workspace's NumPy /
-ONNX Runtime history wrapper. `SHA256SUMS` covers both models, their contracts,
+fixed physics. `onnx_policy.py` extends the RL workspace's NumPy / ONNX Runtime
+history wrapper with tensor/contract/output validation and optional metadata for
+custom models. Its history packing and inference mapping are unchanged.
+`SHA256SUMS` covers both models, their contracts,
 and that wrapper. All ONNX tensors are embedded; no external weight file is needed.
 
 ## Runtime interface and dependencies
@@ -36,7 +42,7 @@ Install into the interpreter that will actually run the node:
 
 ```bash
 cd ~/dev/HRC_Quad_ROS2
-uv pip install --python .venv/bin/python 'numpy==2.5.4' 'onnxruntime==1.24.1'
+uv pip install --python .venv/bin/python -r sim_ws/src/hrc_control/requirements-rl.txt
 # Optional: graph inspection and the reconstruction example below.
 uv pip install --python .venv/bin/python 'onnx==1.20.1'
 cd policy
@@ -91,8 +97,8 @@ restart, model switch, simulation reset, or an interruption that invalidates the
 20 ms sampling sequence. Do not fill history at the 250 Hz feedback rate.
 
 Forward commands lie in **[-0.3, +0.3] m/s**. Positive means toward the robot's
-nose (CAD -x); negative means reverse. A future ROS velocity-command interface
-should use a nose-forward convention and supply only its forward component.
+nose (CAD -x); negative means reverse. The ROS node accepts this scalar on
+`/policy/forward_command` (`std_msgs/msg/Float64`), with a 0.3 s receive timeout.
 Lateral and yaw commands are unsupported by these actors. A zero speed command
 asks the learned policy to stand; it does not disable motor torque.
 
@@ -215,9 +221,10 @@ when using the ONNX Runtime C++ API.
 
 ## Connect to this ROS 2 workspace
 
-The existing launches still run `commissioning_node`. These files provide the
-policy and integration contract; a ROS policy node/launch has not been installed.
-Implement it as the replacement command publisher in this existing chain:
+`ros2 launch hrc_control rl_policy.launch.py` runs `rl_policy_node` as the
+replacement command publisher in this chain. Existing commissioning launches
+remain available separately. Follow [RL_POLICY.md](../docs/RL_POLICY.md) for the
+complete operator sequence and custom-model interface.
 
 ```text
 /joint_states -> policy node -> /joint_commands -> safety_node
@@ -226,6 +233,8 @@ Implement it as the replacement command publisher in this existing chain:
                                                     |
                                          sim_node or motor_driver_node
 ```
+
+The adapter implements the following contract:
 
 1. Subscribe to `sensor_msgs/msg/JointState` on `/joint_states`. Find each hip
    by `name` and reorder `position`, `velocity`, and `effort` into policy order.
@@ -256,13 +265,12 @@ Implement it as the replacement command publisher in this existing chain:
 4. Replace the commissioning publisher in the launch. The supervisor checks
    that there is exactly one publisher on each control/backend topic. Continue
    through `/joint_commands`; the supervisor owns `/joint_commands_safe`.
-5. For a packaged node, install its executable and runtime module in
-   `hrc_control`, declare its ROS dependencies, and install the policy artifacts
-   in the package share directory (or accept an explicit absolute `policy_path`).
-   The existing `hrc_control/CMakeLists.txt` does not install this root `policy/`
-   directory. Resolve installed assets with the ament package index; avoid a
-   dependency on the process working directory. Rebuild/source the workspace
-   using [CONTROL.md](../docs/CONTROL.md).
+5. `hrc_control/CMakeLists.txt` installs the executable, wrapper and policy
+   artifacts. Bundled files resolve through the ament package index; an absolute
+   `policy_path` overrides the `policy` selection. Model selection requires a
+   restart. Optional embedded metadata is validated when present; a sidecar JSON
+   and an `action` output are not required for custom models. Tensor checks and a
+   dry inference reject incompatible graphs before the node publishes commands.
 
 ### Joint units and motor calibration
 

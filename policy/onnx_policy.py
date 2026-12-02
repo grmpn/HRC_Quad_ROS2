@@ -8,6 +8,24 @@ import numpy as np
 import onnxruntime as ort
 
 
+CONTRACT = {
+    'no_imu': True, 'frame_size': 13, 'history': 5,
+    'history_order': 'newest_first', 'control_dt': 0.02,
+    'command_limits': [0.3, 0.0, 0.0],
+    'joint_order': [f'Leg_{i}_Hip' for i in range(1, 5)],
+    'frame_fields': ['hip_position_rad[4]', 'hip_velocity_rad_s[4]',
+                     'hip_torque_Nm[4]', 'forward_command_m_s'],
+}
+
+
+def check_tensor(tensor, name, width):
+    """Require float32 vectors with a fixed or dynamic batch dimension."""
+    if (tensor.name != name or tensor.type != 'tensor(float)' or
+            len(tensor.shape) != 2 or tensor.shape[1] != width or
+            isinstance(tensor.shape[0], int) and tensor.shape[0] != 1):
+        raise ValueError(f'{name} must be float32 [1 or dynamic batch, {width}]')
+
+
 class MotorPolicy:
     """Maintain sensor history and return four output-side hip angle targets."""
 
@@ -15,10 +33,25 @@ class MotorPolicy:
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         self.session = ort.InferenceSession(str(path), sess_options=options, providers=["CPUExecutionProvider"])
-        self.contract = json.loads(self.session.get_modelmeta().custom_metadata_map["contract"])
-        if not self.contract["no_imu"] or self.contract["frame_size"] != 13:
-            raise ValueError("MotorPolicy requires a no-IMU forward/backward actor")
+        inputs = self.session.get_inputs()
+        if len(inputs) != 1:
+            raise ValueError('Policy must have exactly one observation input')
+        check_tensor(inputs[0], 'observation', 65)
+        outputs = {value.name: value for value in self.session.get_outputs()}
+        if 'hip_targets' not in outputs:
+            raise ValueError('Policy must output hip_targets in absolute joint radians')
+        check_tensor(outputs['hip_targets'], 'hip_targets', 4)
+        metadata = json.loads(self.session.get_modelmeta().custom_metadata_map.get('contract', '{}'))
+        if not isinstance(metadata, dict):
+            raise ValueError('Policy contract must be a JSON object')
+        for key, expected in CONTRACT.items():
+            if key in metadata and metadata[key] != expected:
+                raise ValueError(f'Incompatible policy contract: {key}')
+        self.contract = {**CONTRACT, **metadata}
         self.history = None
+        # Exercise the graph before any ROS publishers or motor commands exist.
+        self([0.0] * 4, [0.0] * 4, [0.0] * 4, 0.0)
+        self.reset()
 
     def reset(self):
         """Clear history; the next measurement fills every initial frame."""
@@ -39,7 +72,10 @@ class MotorPolicy:
         else:
             self.history[1:] = self.history[:-1].copy()
             self.history[0] = frame
-        return self.session.run(["hip_targets"], {"observation": self.history.reshape(1, -1)})[0][0]
+        result = self.session.run(["hip_targets"], {"observation": self.history.reshape(1, -1)})[0]
+        if result.shape != (1, 4) or result.dtype != np.float32 or not np.isfinite(result).all():
+            raise ValueError('Policy returned invalid hip_targets')
+        return result[0]
 
 
 def main():
