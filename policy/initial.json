@@ -1,0 +1,38 @@
+{
+  "training_steps": 15052800,
+  "checkpoint_sha256": "2d1172c0e566a148361b8ad388e2f1ec82d7e7738a9263adf16a8eb3e049b56c",
+  "model_sha256": "b09ae85b5cf1f9b7273cc76651bac678f1840f28601a463229a3dbe64b50fc72",
+  "no_imu": true,
+  "frame_size": 13,
+  "history": 5,
+  "history_order": "newest_first",
+  "control_dt": 0.02,
+  "command_limits": [
+    0.3,
+    0.0,
+    0.0
+  ],
+  "frame_fields": [
+    "hip_position_rad[4]",
+    "hip_velocity_rad_s[4]",
+    "hip_torque_Nm[4]",
+    "forward_command_m_s"
+  ],
+  "joint_order": [
+    "Leg_1_Hip",
+    "Leg_2_Hip",
+    "Leg_3_Hip",
+    "Leg_4_Hip"
+  ],
+  "normalization": "included; supply raw output-side SI measurements",
+  "outputs": {
+    "action": "normalized [-1, 1]",
+    "hip_targets": "output-side joint radians"
+  },
+  "servo": {
+    "kp": 30.0,
+    "kd": 1.0,
+    "torque_limit_Nm": 10.0
+  },
+  "validation_max_action_error": 2.980232238769531e-07
+}
