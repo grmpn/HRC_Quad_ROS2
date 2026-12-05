@@ -187,6 +187,13 @@ def test_live_updates_are_atomic_and_setup_requires_disabled(ros_context):
         assert node.settings['Leg_1_Hip.kp'] == node.get_parameter('Leg_1_Hip.kp').value == 2.0
         assert update(mode='idle').successful
         assert not update(**{'limits.kp': 99.0}).successful
+        node.state, node.state_time = 'DISABLED', time.monotonic()
+        assert update(mode='sinusoidal').successful
+        node.state = 'ARMED'
+        node.phases = [0.4] * 4
+        # The GUI submits the whole form; unchanged setup must not restart a wave.
+        assert update(**{**node.settings, 'Leg_1_Hip.kp': 4.0}).successful
+        assert node.phases == [0.4] * 4
     finally:
         node.destroy_node()
 
@@ -209,7 +216,7 @@ def test_zero_capture_requires_fresh_stationary_feedback_and_preserves_other_zer
         node.zero([1, 3])
         assert node.offsets == [2.71, 6.0, 2.32, 7.0]
         assert yaml.safe_load(path.read_text())['motor_driver_node']['ros__parameters'] == config
-        node.samples[-1][2][0] = 1.0
+        node.samples[-1][2][0] = 1.3  # Rotor rad/s; exceeds 0.2 joint rad/s at 6.33:1.
         with pytest.raises(ValueError, match='moving'):
             node.zero([0, 2])
         assert node.offsets == [2.71, 6.0, 2.32, 7.0]
@@ -220,5 +227,84 @@ def test_zero_capture_requires_fresh_stationary_feedback_and_preserves_other_zer
         node.samples.append((now - 1, [3.0, 6.0, 2.0, 7.0], [0.0] * 4))
         with pytest.raises(ValueError, match='fresh'):
             node.zero([0])
+    finally:
+        node.destroy_node()
+
+
+def test_broadcast_off_releases_once_then_stops_and_resume_requires_disarm(ros_context):
+    node = CommissioningNode()
+    seen, requests = [], []
+    node.pub = SimpleNamespace(publish=seen.append)
+    node.enable_client = SimpleNamespace(service_is_ready=lambda: True,
+                                         call_async=lambda request: requests.append(request.data))
+    try:
+        def update(**values):
+            return node.set_parameters_atomically([Parameter(k, value=v) for k, v in values.items()])
+        node.state, node.state_time = 'DISABLED', time.monotonic()
+        assert update(**{'mode': 'position', 'Leg_1_Hip.enabled': True, 'Leg_1_Hip.kp': 2.0}).successful
+        node.state = 'ARMED'
+        node.tick()
+        assert seen[-1].kp[0] == 2.0
+        assert not update(broadcast_enabled='false').successful
+        assert update(broadcast_enabled=False).successful
+        assert requests == [False]
+        assert all(v == 0 for key in FIELDS for v in getattr(seen[-1], key))
+        count = len(seen)
+        for _ in range(4):
+            node.tick()
+        assert len(seen) == count
+        assert not update(broadcast_enabled=True).successful
+        node.state, node.state_time = 'DISABLED', time.monotonic() - 1.0
+        assert not update(broadcast_enabled=True).successful
+        node.state, node.state_time = 'FAULT: stale command', time.monotonic()
+        assert update(broadcast_enabled=True, mode='idle').successful
+        node.tick()
+        assert len(seen) == count + 1
+        assert requests == [False]  # Resume never arms the supervisor.
+        assert list(seen[-1].kp) == [0.0] * 4
+    finally:
+        node.destroy_node()
+
+
+def test_calibration_velocity_threshold_and_adjustable_capture_guards(tmp_path, ros_context):
+    path = tmp_path / 'hardware.yaml'
+    config = dict(ports=['unused'] * 4, motor_ids=[0, 3, 4, 2], directions=[1.0] * 4,
+                  gear_ratios=[6.33] * 4, encoder_offsets=[0.0] * 4)
+    path.write_text(yaml.safe_dump({'motor_driver_node': {'ros__parameters': config}}))
+    node = CalibrationNode(path)
+    node.verify_driver = lambda: None
+    node.count_publishers = lambda _: 1
+    try:
+        defaults = node.capture_settings.copy()
+        assert defaults['velocity_threshold'] == 0.2
+        for key, value in [('velocity_threshold', float('nan')), ('position_tolerance', 0.0),
+                           ('hold_time', 0.1), ('hold_time', 10.1)]:
+            with pytest.raises(ValueError):
+                node.set_capture_settings({**defaults, key: value})
+            assert node.capture_settings == defaults
+        def samples(speed, drift=0.0, duration=0.7):
+            node.samples.clear()
+            now = time.monotonic()
+            for i in range(71):
+                node.samples.append((now - duration + duration * i / 70,
+                                     [3.0 + 6.33 * drift * i / 70] * 4, [6.33 * speed] * 4))
+        samples(0.19)
+        node.zero([0])  # Former 0.02 threshold rejected noisy velocity on a stationary pose.
+        node.save()
+        node.offsets[0] = 99.0
+        node.dirty = True
+        node.revert()
+        assert node.offsets == [3.0, 0.0, 0.0, 0.0] and not node.dirty
+        for speed, drift, duration in [(0.201, 0.0, 0.7), (0.0, 0.01, 0.7), (0.0, 0.0, 0.3)]:
+            samples(speed, drift, duration)
+            with pytest.raises(ValueError):
+                node.zero([1])
+            assert node.offsets[1] == 0.0
+        node.set_capture_settings({**defaults, 'velocity_threshold': 0.3})
+        samples(0.25)
+        node.zero([1])
+        assert node.offsets[1] == 3.0
+        with pytest.raises(ValueError, match='Select'):
+            node.zero([])
     finally:
         node.destroy_node()

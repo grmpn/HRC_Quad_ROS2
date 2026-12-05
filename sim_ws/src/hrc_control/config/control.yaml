@@ -19,6 +19,8 @@ commissioning_node:
   ros__parameters:
     rate: 50.0
     mode: idle  # idle | position | sinusoidal
+    gui: true
+    broadcast_enabled: true  # Raw /joint_commands; enabling this never arms motors.
     # Each hip has the same independently adjustable parameters. Joint-side SI units.
     Leg_1_Hip: {enabled: false, position: 0.0, amplitude: 0.05, frequency: 0.5, kp: 0.0, kd: 0.0}
     Leg_2_Hip: {enabled: false, position: 0.0, amplitude: 0.05, frequency: 0.5, kp: 0.0, kd: 0.0}

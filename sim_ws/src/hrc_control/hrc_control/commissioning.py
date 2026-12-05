@@ -5,8 +5,9 @@ import time
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
 from std_msgs.msg import String
+from std_srvs.srv import SetBool
 
-from .common import COMMAND_QOS, Timing, command, load_limits, parameter, positive, spin_main
+from .common import COMMAND_QOS, Timing, command, load_limits, parameter, positive
 from .core import FIELDS, NAMES
 
 
@@ -17,6 +18,8 @@ def validate_settings(settings, limits):
     """Validate the entire candidate configuration before accepting any update."""
     if settings['mode'] not in ('idle', 'position', 'sinusoidal'):
         raise ValueError('mode must be idle, position or sinusoidal')
+    if type(settings.get('broadcast_enabled', True)) is not bool:
+        raise ValueError('broadcast_enabled must be boolean')
     for i, name in enumerate(NAMES):
         joint = {key: settings[f'{name}.{key}'] for key in JOINT_DEFAULTS}
         if type(joint['enabled']) is not bool:
@@ -63,8 +66,10 @@ class CommissioningNode(Node):
 
     def __init__(self):
         super().__init__('commissioning_node')
+        self.gui = parameter(self, 'gui', True)
         self.limits = load_limits(self)
-        self.settings = {'mode': parameter(self, 'mode', 'idle')}
+        self.settings = {'mode': parameter(self, 'mode', 'idle'),
+                         'broadcast_enabled': parameter(self, 'broadcast_enabled', True)}
         for name in NAMES:
             for key, default in JOINT_DEFAULTS.items():
                 full = f'{name}.{key}'
@@ -73,6 +78,7 @@ class CommissioningNode(Node):
         self.state, self.state_time = '', -math.inf
         self.phases = [0.0] * 4
         self.pub = self.create_publisher(type(command(self)), '/joint_commands', COMMAND_QOS)
+        self.enable_client = self.create_client(SetBool, '/controller/enable')
         self.create_subscription(String, '/controller/state', self.on_state, 1)
         rate = positive(self, 'rate', 50.0)
         self.timing = Timing(self, rate)
@@ -92,6 +98,12 @@ class CommissioningNode(Node):
                     raise ValueError(f'{p.name} is startup-only')
                 if p.value == candidate[p.name]:
                     continue
+                if p.name == 'broadcast_enabled':
+                    if p.value and (time.monotonic() - self.state_time > 0.3 or
+                                    not (self.state == 'DISABLED' or self.state.startswith('FAULT:'))):
+                        raise ValueError('Disarm and wait for fresh DISABLED/FAULT state before resuming broadcasts')
+                    candidate[p.name] = p.value
+                    continue
                 live = p.name.endswith(('.kp', '.kd')) or (p.name == 'mode' and p.value == 'idle')
                 if not live and (self.state != 'DISABLED' or time.monotonic() - self.state_time > 0.3):
                     raise ValueError('Disable /controller/enable and wait for DISABLED before changing motion setup')
@@ -102,13 +114,28 @@ class CommissioningNode(Node):
         return SetParametersResult(successful=True)
 
     def apply_update(self, params):
+        was_broadcasting = self.settings['broadcast_enabled']
         for p in params:
+            changed = self.settings[p.name] != p.value
             self.settings[p.name] = p.value
-            if not p.name.endswith(('.kp', '.kd')):
+            if changed and not p.name.endswith(('.kp', '.kd')):
                 self.phases = [0.0] * 4
+        if was_broadcasting and not self.settings['broadcast_enabled']:
+            self.stop_broadcasting()
+
+    def stop_broadcasting(self):
+        """Release torque once, request disarm, then stop raw command publication."""
+        self.settings['broadcast_enabled'] = False
+        self.phases = [0.0] * 4
+        self.pub.publish(command(self, enable=True))
+        if self.enable_client.service_is_ready():
+            return self.enable_client.call_async(SetBool.Request(data=False))
+        return None
 
     def tick(self):
         dt = min(self.timing.tick(), 0.04)
+        if not self.settings['broadcast_enabled']:
+            return
         if self.get_clock().now().nanoseconds <= 0:
             return
         armed = self.state == 'ARMED' and time.monotonic() - self.state_time < 0.3
@@ -123,4 +150,25 @@ class CommissioningNode(Node):
 
 
 def main():
-    spin_main(CommissioningNode)
+    import rclpy
+    rclpy.init()
+    node = None
+    try:
+        node = CommissioningNode()
+        if node.gui:
+            from .commissioning_gui import CommissioningGUI
+            from .gui import run_gui
+            run_gui(node, CommissioningGUI)
+        else:
+            rclpy.spin(node)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        if node is not None:
+            if rclpy.ok():
+                future = node.stop_broadcasting()
+                if future is not None:
+                    rclpy.spin_until_future_complete(node, future, timeout_sec=0.3)
+            node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()

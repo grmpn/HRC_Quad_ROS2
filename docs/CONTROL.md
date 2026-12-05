@@ -68,7 +68,7 @@ Terminal 1 — fixed-base simulator and controller stack:
 ros2 launch hrc_control sim_test.launch.py viewer:=true
 ```
 
-Use `viewer:=false` for headless operation. The default `fixed:=true` supports
+Use `viewer:=false gui:=false` for headless operation. The default `fixed:=true` supports
 the body while motors are unarmed. To explore ground contact with a free body:
 
 ```bash
@@ -80,8 +80,8 @@ spring force; zero actuator torque does not freeze physics. Restart after a fall
 before evaluating another trajectory. Free-base stability is not an acceptance
 claim for this control MVP.
 
-Use the commissioning commands in [COMMISSIONING.md](COMMISSIONING.md#test-and-tune)
-in another sourced terminal. The same per-joint settings and services work in
+Use the commissioning GUI described in [COMMISSIONING.md](COMMISSIONING.md#test-and-tune).
+The same per-joint settings and services work in
 simulation; no keyboard or `/cmd_vel` publisher is needed.
 
 ## Command and safety behavior
@@ -98,6 +98,12 @@ live. Motion setup changes require a fresh `DISABLED` supervisor state. `idle`
 is always accepted and requests zero gains/effort immediately. Idle still
 publishes valid commands so fault reset works; the supervisor may remain ARMED
 until explicitly disabled, but idle supplies no actuator torque.
+
+The GUI also controls arming, disarming, fault reset and `broadcast_enabled`.
+Stopping broadcasts requests disarm and stops `/joint_commands`; downstream
+zero-torque packets continue. Resuming requires fresh disabled/fault state and
+never arms automatically. The GUI opens by default; `gui:=false` keeps the
+parameter/service interface available without a display.
 
 The supervisor owns explicit arming and fault reset. It ramps positions from
 feedback and gains from zero; zero-gain/zero-effort requests bypass ramp-down

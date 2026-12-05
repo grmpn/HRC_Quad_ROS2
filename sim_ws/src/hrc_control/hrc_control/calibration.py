@@ -19,6 +19,7 @@ from .common import COMMAND_QOS, StampGuard
 from .core import NAMES
 
 CONFIG_KEYS = ('ports', 'motor_ids', 'directions', 'encoder_offsets', 'gear_ratios')
+CAPTURE_DEFAULTS = dict(velocity_threshold=0.2, position_tolerance=0.005, hold_time=0.6)
 
 
 def selected_indices(words):
@@ -42,7 +43,8 @@ def replace_offsets(text, offsets):
         raise ValueError('encoder_offsets must be a YAML sequence')
     replacement = '[' + ', '.join(repr(float(value)) for value in offsets) + ']'
     if not node.flow_style:
-        replacement += '\n' + ' ' * node.end_mark.column
+        replacement = ('\n' + ' ' * node.start_mark.column).join(
+            '- ' + repr(float(value)) for value in offsets) + '\n' + ' ' * node.end_mark.column
     updated = text[:node.start_mark.index] + replacement + text[node.end_mark.index:]
     expected = yaml.safe_load(text)
     expected['motor_driver_node']['ros__parameters']['encoder_offsets'] = list(offsets)
@@ -83,22 +85,35 @@ class CalibrationNode(Node):
 
     def __init__(self, path):
         super().__init__('calibration_node')
-        self.path = path.expanduser().resolve(strict=True)
-        self.original = self.path.read_text()
-        self.config = yaml.safe_load(self.original)['motor_driver_node']['ros__parameters']
-        for key in CONFIG_KEYS:
-            if len(self.config[key]) != 4:
-                raise ValueError(f'{key} must contain four entries')
-        if any(s not in (-1, 1) for s in self.config['directions']) or any(
-                not math.isfinite(r) or r <= 0 for r in self.config['gear_ratios']) or any(
-                not math.isfinite(o) for o in self.config['encoder_offsets']):
-            raise ValueError('Invalid directions, ratios or offsets')
-        self.offsets = list(self.config['encoder_offsets'])
-        self.samples = deque(maxlen=500)
+        self.load_config(path)
+        self.capture_settings = CAPTURE_DEFAULTS.copy()
+        self.samples = deque()
         self.stamps = StampGuard(self, 0.15)
-        self.dirty = False
         self.create_subscription(JointState, '/calibration/encoders', self.on_encoders, COMMAND_QOS)
         self.driver = AsyncParameterClient(self, '/motor_driver_node')
+
+    def load_config(self, path):
+        """Load a hardware file without changing the running driver's configuration."""
+        path = path.expanduser().resolve(strict=True)
+        original = path.read_text()
+        try:
+            config = yaml.safe_load(original)['motor_driver_node']['ros__parameters']
+        except (KeyError, TypeError, yaml.YAMLError) as error:
+            raise ValueError('Expected motor_driver_node.ros__parameters in the hardware YAML') from error
+        if not isinstance(config, dict):
+            raise ValueError('Hardware ros__parameters must be a mapping')
+        for key in CONFIG_KEYS:
+            if not isinstance(config.get(key), list) or len(config[key]) != 4:
+                raise ValueError(f'{key} must contain four entries')
+        if any(s not in (-1, 1) for s in config['directions']) or any(
+                type(r) not in (int, float) or not math.isfinite(r) or r <= 0 for r in config['gear_ratios']) or any(
+                type(o) not in (int, float) or not math.isfinite(o) for o in config['encoder_offsets']):
+            raise ValueError('Invalid directions, ratios or offsets')
+        self.path, self.original, self.config = path, original, config
+        self.offsets = list(config['encoder_offsets'])
+        self.dirty = False
+        if hasattr(self, 'samples'):
+            self.samples.clear()
 
     def on_encoders(self, msg):
         if (list(msg.name) != NAMES or any(len(v) != 4 for v in (msg.position, msg.velocity)) or
@@ -107,6 +122,17 @@ class CalibrationNode(Node):
             self.samples.clear()
             return
         self.samples.append((time.monotonic(), list(msg.position), list(msg.velocity)))
+        while self.samples and self.samples[0][0] < time.monotonic() - 11.0:
+            self.samples.popleft()
+
+    def set_capture_settings(self, values):
+        """Apply positive, finite capture tolerances together."""
+        if set(values) != set(CAPTURE_DEFAULTS) or any(
+                not math.isfinite(v) or v <= 0 for v in values.values()):
+            raise ValueError('Capture settings must be finite and positive')
+        if not 0.2 <= values['hold_time'] <= 10.0:
+            raise ValueError('Hold time must be between 0.2 and 10 seconds')
+        self.capture_settings = values.copy()
 
     def verify_driver(self):
         if not self.driver.wait_for_services(timeout_sec=2.0):
@@ -129,22 +155,40 @@ class CalibrationNode(Node):
                     self.count_publishers('/calibration/encoders') == 1)
 
     def zero(self, indices):
+        if not indices or any(i not in range(4) for i in indices):
+            raise ValueError('Select at least one hip')
         self.verify_driver()
         if not self.fresh():
             raise ValueError('No fresh valid encoder feedback from exactly one calibration driver')
-        recent = [s for s in self.samples if s[0] >= self.samples[-1][0] - 0.6]
-        if recent[-1][0] - recent[0][0] < 0.5 or any(
+        settings = self.capture_settings
+        # Keep one sample before the window boundary to cover the full hold time.
+        recent = list(self.samples)
+        while len(recent) > 1 and recent[1][0] <= recent[-1][0] - settings['hold_time']:
+            recent.pop(0)
+        if recent[-1][0] - recent[0][0] + 1e-6 < settings['hold_time'] or any(
                 b[0] - a[0] > 0.15 for a, b in zip(recent, recent[1:])):
-            raise ValueError('Wait for at least 0.5 seconds of continuous feedback')
+            raise ValueError(f"Wait for {settings['hold_time']:g} seconds of continuous feedback")
         for i in indices:
             ratio = self.config['gear_ratios'][i]
-            if (max(abs(s[2][i]) / ratio for s in recent) > 0.02 or
-                    (max(s[1][i] for s in recent) - min(s[1][i] for s in recent)) / ratio > 0.005):
-                raise ValueError(f'{NAMES[i]} is moving; hold the zero pose still for 0.6 seconds')
+            speed = max(abs(s[2][i]) / ratio for s in recent)
+            drift = (max(s[1][i] for s in recent) - min(s[1][i] for s in recent)) / ratio
+            if speed > settings['velocity_threshold'] or drift > settings['position_tolerance']:
+                raise ValueError(f'{NAMES[i]} is moving: speed {speed:.4f} rad/s, drift {drift:.5f} rad; '
+                                 'hold still or review capture tolerances')
         for i in indices:
             self.offsets[i] = self.samples[-1][1][i]
         self.dirty = True
-        print('Staged zero for ' + ', '.join(NAMES[i] for i in indices) + '; type save to persist.', flush=True)
+        return 'Staged zero for ' + ', '.join(NAMES[i] for i in indices)
+
+    def save(self):
+        if self.dirty:
+            self.original = save_offsets(self.path, self.original, self.offsets)
+            self.dirty = False
+
+    def revert(self):
+        """Discard staged values and restore the most recently saved offsets."""
+        self.offsets = list(yaml.safe_load(self.original)['motor_driver_node']['ros__parameters']['encoder_offsets'])
+        self.dirty = False
 
     def show(self):
         if not self.fresh():
@@ -160,11 +204,17 @@ class CalibrationNode(Node):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--hardware-config', type=Path, required=True)
+    parser.add_argument('--terminal', action='store_true', help='Use the legacy text interface')
     args = parser.parse_args()
     rclpy.init(args=[])
     node = None
     try:
         node = CalibrationNode(args.hardware_config)
+        if not args.terminal:
+            from .calibration_gui import CalibrationGUI
+            from .gui import run_gui
+            run_gui(node, CalibrationGUI)
+            return
         node.verify_driver()
         print('Commands: zero 1 [2 3 4] | zero Leg_1_Hip [...] | zero all | show | save | quit\n'
               'Place the selected hips at mechanical zero and hold still before zero.\n'
@@ -195,14 +245,13 @@ def main():
                 if words == ['quit']:
                     break
                 if words[0] == 'zero':
-                    node.zero(selected_indices(words[1:]))
+                    print(node.zero(selected_indices(words[1:])), flush=True)
                     node.show()
                 elif words == ['show']:
                     node.show()
                 elif words == ['save']:
                     if node.dirty:
-                        node.original = save_offsets(node.path, node.original, node.offsets)
-                        node.dirty = False
+                        node.save()
                         print(f'Saved {node.path}; restart the driver to apply.', flush=True)
                     else:
                         print('No staged changes.', flush=True)

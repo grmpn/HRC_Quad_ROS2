@@ -14,7 +14,9 @@ Start with the [encoder calibration and commissioning guide](docs/COMMISSIONING.
 for zeroing hips, selecting joints and tuning position/sinusoidal control.
 See [CONTROL.md](docs/CONTROL.md) for simulation and validation, and the
 [hardware setup reference](docs/HARDWARE_SETUP.md) for SDK, USB/RS-485 and power
-setup. The commissioning node replaces the gait and keyboard test.
+setup. Calibration and commissioning launches open GUIs for encoder zeroing,
+per-hip tuning, mode selection and command broadcasting. The commissioning node
+replaces the gait and keyboard test; `gui:=false` supports headless operation.
 
 To run either trained ONNX policy or a compatible custom model, follow the
 [RL policy run guide](docs/RL_POLICY.md).

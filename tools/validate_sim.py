@@ -69,6 +69,8 @@ class Acceptance:
         log = (self.directory / f'{name}-{len(self.logs)}.log').open('w')
         self.logs.append(log)
         args = [sys.executable, str(SCRIPTS / name), '--ros-args', '--params-file', str(CONFIG), '-p', 'use_sim_time:=true']
+        if name == 'commissioning_node':
+            args += ['-p', 'gui:=false']
         process = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         self.processes[name] = process
         return process
