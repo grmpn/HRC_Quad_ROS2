@@ -1,35 +1,30 @@
-# Run an RL policy on the robot
+# Run an RL policy
 
-`rl_policy_node` runs at 50 Hz and controls all four hips through the existing
-safety supervisor. Choose `initial`, `domain_randomized` (default), or a custom
-ONNX file. It uses measured joint positions, velocities and torques; no IMU is
-required. Knees remain passive.
+`rl_policy_node` controls all four hips at 50 Hz through the safety supervisor.
+It uses calibrated joint position, velocity and measured torque, plus a forward
+speed command; no IMU is required. Knees remain passive. Choose the bundled
+`initial` policy, `domain_randomized` (default), or a compatible custom ONNX file.
 
-## 1. Prepare and build
+## Prepare the workspace
 
-Use Ubuntu 24.04 / ROS 2 Jazzy and complete the
-[hardware/SDK setup](HARDWARE_SETUP.md#4-obtain-and-build-the-sdk-backed-tools)
-and [encoder calibration/commissioning](COMMISSIONING.md) first. Retain your
-calibrated `local_config/hardware.yaml`. Support the robot for the first test,
-with the verified physical E-stop accessible.
+Complete the [one-time setup and build](GUI_LAUNCH.md#one-time-setup).
+For hardware, use the SDK-enabled build and complete
+[encoder calibration](GUI_LAUNCH.md#launch-encoder-calibration) and
+[commissioning](GUI_LAUNCH.md#launch-commissioning-on-hardware) first.
+Keep your calibrated `local_config/hardware.yaml`.
+
+Install the policy runtime once, using system Python 3.12:
 
 ```bash
 cd ~/dev/HRC_Quad_ROS2
-# Create only if .venv does not already exist:
 test -d .venv || /usr/bin/python3 -m venv --system-site-packages .venv
-# Works for the existing uv-created environment too:
 .venv/bin/python -m ensurepip --upgrade
 .venv/bin/python -m pip install -r sim_ws/src/hrc_control/requirements-rl.txt
-source /opt/ros/jazzy/setup.bash
-cd sim_ws
-colcon build --symlink-install --cmake-args \
-  -DPython3_EXECUTABLE=/usr/bin/python3 \
-  -DUNITREE_SDK_PATH="$HOME/dev/vendor/unitree_actuator_sdk"
+cp -n local_config/control.yaml local_config/rl_control.yaml
 ```
 
-The SDK path must point to the checkout from the hardware guide. The build
-installs both policy files and the Python wrapper; the sibling training repo
-is unnecessary. In **every terminal**, including the launch terminal:
+The workspace build installs both ONNX models and their wrapper. The sibling
+training repository is not needed to run them. In **every terminal** below:
 
 ```bash
 cd ~/dev/HRC_Quad_ROS2
@@ -39,107 +34,172 @@ source .venv/bin/activate
 python -c 'import rclpy, onnxruntime, onnx_policy'
 ```
 
-## 2. Launch one policy
+## Configure RL PD gains
 
-Stop commissioning, calibration, other controllers and bus tools. Terminal 1:
+Edit the `rl_policy_node` section of `local_config/rl_control.yaml`, retaining the
+shared `/**` limits and other settings in that file. Add this section if absent;
+if present, edit it rather than creating a duplicate YAML key:
+
+```yaml
+rl_policy_node:
+  ros__parameters:
+    kp: 30.0
+    kd: 1.0
+    feedback_timeout: 0.15
+    forward_timeout: 0.3
+    state_timeout: 0.35
+    history_timeout: 0.06
+```
+
+These are the current defaults, not newly validated hardware tuning. `kp` is in
+N·m/rad and `kd` in N·m·s/rad, both joint-side. Each must be positive and within
+`limits.kp` / `limits.kd`. The same scalar pair is applied to **all four hips**.
+Per-hip RL gains are not implemented. Gains and policy selection are startup
+settings: disarm, stop the launch, edit the file, then restart.
+
+The commissioning GUI's **Export tuning YAML…** saves commissioning's per-hip
+gains and waveforms under `commissioning_node`, plus shared limits. It does not
+populate this RL section. Passing that export as the RL config would reuse its
+limits but leave RL gains at their defaults. To use a reviewed common gain pair
+for RL, set it explicitly in the section above; different per-hip commissioning
+gains cannot be imported directly by the current RL node.
+
+The policy outputs hip position targets; the PD controller turns those targets
+into motor torque. Changing PD gains changes the system the policy controls.
+Current ROS defaults also cap effort at **5 N·m** and target slew at **2 rad/s**,
+while training used 10 N·m and no target slew filter. Account for these differences
+when evaluating behavior; a passed software test does not establish hardware
+walking performance.
+
+## Launch one policy
+
+Stop calibration, commissioning, other controllers and bus tools first. Turning
+off commissioning broadcasts is insufficient: its publisher still exists and
+conflicts with the RL publisher. Support the robot for initial hardware tests
+and keep the physical E-stop accessible.
+
+Terminal 1, hardware:
 
 ```bash
 ros2 launch hrc_control rl_policy.launch.py policy:=domain_randomized \
-  config:="$PWD/local_config/control.yaml" \
+  config:="$PWD/local_config/rl_control.yaml" \
   hardware_config:="$PWD/local_config/hardware.yaml"
 ```
 
-Use `policy:=initial` for the other bundled policy. For arbitrary compatible
-weights, replace `policy:=domain_randomized` with:
+Use `policy:=initial` for the other bundled model. For a custom model:
 
-```text
-policy_path:=/absolute/path/to/my_actor.onnx
+```bash
+ros2 launch hrc_control rl_policy.launch.py \
+  policy_path:=/absolute/path/to/my_actor.onnx \
+  config:="$PWD/local_config/rl_control.yaml" \
+  hardware_config:="$PWD/local_config/hardware.yaml"
 ```
 
-`policy_path` takes precedence over `policy`. Selection and gains are startup
-parameters: disable, stop the launch and restart to change them. Startup is
-unarmed; it does not enable torque automatically.
+`policy_path` overrides `policy`. The launch starts unarmed. It runs the policy,
+supervisor and one backend; it does not open the commissioning GUI.
 
-## 3. Send a speed, inspect, then arm
+### Simulation instead of hardware
 
-Terminal 2 — keep a single command publisher running (20 Hz here):
+Install MuJoCo if needed, then use this launch **instead of** the hardware one:
+
+```bash
+.venv/bin/python -m pip install -r sim_ws/src/hrc_control/requirements-sim.txt
+ros2 launch hrc_control rl_policy.launch.py sim:=true viewer:=true policy:=initial \
+  config:="$PWD/local_config/rl_control.yaml"
+```
+
+No motor ports are opened. The body is fixed by default; `fixed:=false` permits
+free motion. `viewer:=false` runs headlessly. Speed commands and arming are the
+same for simulation and hardware.
+
+## Send a speed and arm
+
+Terminal 2: keep exactly one forward-command publisher running at 20 Hz:
 
 ```bash
 ros2 topic pub -r 20 /policy/forward_command std_msgs/msg/Float64 '{data: 0.0}'
 ```
 
-Terminal 3 — confirm fresh feedback, healthy backend status and `DISABLED`,
-then arm deliberately:
+Terminal 3: check fresh feedback, healthy backend status, `DISABLED` state and
+the actual loaded gains:
 
 ```bash
 ros2 topic echo /joint_states --once
 ros2 topic echo /motor_status --once
 ros2 topic echo /controller/state --once
+ros2 param get /rl_policy_node kp
+ros2 param get /rl_policy_node kd
+```
+
+Then arm deliberately:
+
+```bash
 ros2 service call /controller/enable std_srvs/srv/SetBool '{data: true}'
 ```
 
-Zero speed requests learned standing **with torque**. Speed is in m/s, limited
-to `[-0.3, 0.3]`; positive is toward the nose (CAD -x). To test another speed,
-disable first, stop the Terminal 2 publisher, restart it with e.g. `{data: 0.05}`,
-then rearm. Lateral/yaw commands are unsupported.
+Zero speed requests learned standing **with torque**. Commands are in m/s,
+within `[-0.3, 0.3]`; positive is toward the nose (CAD -x). To test another speed,
+disarm first, stop Terminal 2's publisher, restart it with e.g. `{data: 0.05}`,
+then rearm. Lateral and yaw commands are unsupported.
 
-## 4. Stop, recover and switch
+## Stop, reset or switch policies
+
+Disarm before stopping the publisher or launch:
 
 ```bash
 ros2 service call /controller/enable std_srvs/srv/SetBool '{data: false}'
 ```
 
-Then Ctrl-C the command publisher and launch. Disabling releases motor torque;
-it does not support the robot. A missing/invalid command, stale feedback,
-inference failure or sampling gap releases torque and faults an armed
-supervisor. Commands time out after 0.3 s. Restarting the command stream does
-not automatically rearm. After resolving the cause, restore a valid stream:
+Then Ctrl-C Terminal 2 and Terminal 1. Disarming releases torque; it does not
+support the robot. To switch models or gains, restart Terminal 1 with the new
+selection/configuration, restore the speed stream and rearm explicitly.
+
+A missing or invalid speed command, stale feedback, inference failure or sampling
+gap releases torque and faults an armed supervisor. The default speed-command
+timeout is 0.3 s. Restoring the stream does not automatically rearm. After fixing
+the cause, restore a valid command stream and fresh feedback, then:
 
 ```bash
 ros2 service call /controller/enable std_srvs/srv/SetBool '{data: false}'
 ros2 service call /controller/reset_fault std_srvs/srv/Trigger '{}'
-ros2 topic echo /controller/state --once  # Wait for DISABLED.
+ros2 topic echo /controller/state --once  # Wait for DISABLED before continuing.
 ros2 service call /controller/enable std_srvs/srv/SetBool '{data: true}'
 ```
 
-Inspect `/controller/timing` for actual rates; record `/policy/forward_command`,
-`/joint_commands`, `/joint_commands_safe`, `/joint_states`, `/motor_status` and
-`/controller/state` with `ros2 bag record` when evaluating a run.
-
-## Compatible custom models and simulation
-
-Any weights/network architecture supported by the installed ONNX Runtime CPU
-backend can be used with this interface:
-
-| Interface | Required meaning |
-| --- | --- |
-| Sole input `observation`, float32 `[batch, 65]` | Five 13-value frames, newest first; each frame is `[q(4), dq(4), measured_tau(4), forward_speed]` in joint-side SI units |
-| Output `hip_targets`, float32 `[batch, 4]` | Absolute hip angles in radians, already scaled and bounded |
-| Order and cadence | `Leg_1_Hip` through `Leg_4_Hip`; 20 ms per frame; repeat the first frame five times after reset |
-
-Batch may be fixed at 1 or dynamic. Extra outputs (including `action`) are
-ignored. Include normalization in the graph. A JSON sidecar or embedded
-`contract` metadata is optional; declared interface metadata must agree with
-the above. The loader checks shapes, types, metadata and a dry inference;
-the exporter remains responsible for units, ordering and normalization.
-Raw `.pt`, `.pkl` or state-dict files must first be exported to this ONNX
-interface. See [the full contract](../policy/README.md) and
-[ONNX Runtime's API](https://onnxruntime.ai/docs/api/python/api_summary.html).
-
-Hardware-free rehearsal uses the same speed stream and arming commands:
+The policy resets its observation history across disable/fault/timing gaps.
+Inspect `/controller/timing` for measured rates. Record to a new directory:
 
 ```bash
-.venv/bin/python -m pip install -r sim_ws/src/hrc_control/requirements-sim.txt
-ros2 launch hrc_control rl_policy.launch.py sim:=true viewer:=true policy:=initial
+ros2 bag record -o recordings/rl-first \
+  /policy/forward_command /joint_commands /joint_commands_safe \
+  /joint_states /motor_status /controller/state /controller/timing
 ```
 
-Simulation defaults to fixed base; `fixed:=false` permits free motion. A sim-only
-build can omit the SDK argument. The controller uses simulation time plus
-steady-clock watchdogs, and discards history across disable/fault/timing gaps.
+Add `/clock` when recording simulation. Replay recordings only with the control
+stack stopped and in a separate ROS domain.
 
-Default RL gains are `kp=30`, `kd=1` (joint-side); optional `rl_policy_node`
-settings are in `config/control.yaml` and can be copied into your local file.
-Existing local control files work with the node's defaults. Current limits
-remain **5 N·m** and **2 rad/s target slew**, versus training's 10 N·m and no
-target slew. This changes policy behavior; software validation is not evidence
-of stable walking or safe gains on the physical robot.
+## Custom model interface
+
+| Interface | Requirement |
+| --- | --- |
+| Sole input `observation` | float32 `[batch, 65]`: five frames, newest first; each frame is `[q(4), dq(4), measured_tau(4), forward_speed]` in joint-side SI units |
+| Output `hip_targets` | float32 `[batch, 4]`: absolute, scaled and bounded hip targets in radians |
+| Order and timing | Hips 1–4, one frame per 20 ms; repeat the first valid frame five times after reset |
+
+Batch may be fixed at 1 or dynamic. Include normalization in the graph. Extra
+outputs, including `action`, are ignored. A JSON sidecar or embedded `contract`
+metadata is optional; declared interface metadata must match. The loader checks
+shapes, types, metadata and a dry inference; units, ordering and normalization
+remain the exporter's responsibility. Export `.pt`, `.pkl` or state-dict weights
+to this ONNX interface before use.
+
+See [policy artifacts and the full model contract](../policy/README.md) for
+architecture, provenance and inference examples. To run the existing RL checks:
+
+```bash
+.venv/bin/python -m pytest -q sim_ws/src/hrc_control/test/test_rl_policy.py
+```
+
+Optional `onnx==1.20.1` enables custom-model export checks. Physical zeros, bus
+behavior and hardware stop performance require verification on the assembly;
+see [limits and diagnostics](GUI_LAUNCH.md#limits-and-diagnostics).

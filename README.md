@@ -10,20 +10,17 @@ STL, and older robot descriptions. `legacy_ros1/` files are historical reference
 The ROS commissioning/control stack and its self-contained MuJoCo backend are also
 in `sim_ws/src/`. Training artifacts remain separate in `~/dev/HRC_Quad_RL`.
 
-Start with the [encoder calibration and commissioning guide](docs/COMMISSIONING.md)
-for zeroing hips, selecting joints and tuning position/sinusoidal control.
-See [CONTROL.md](docs/CONTROL.md) for simulation and validation, and the
-[hardware setup reference](docs/HARDWARE_SETUP.md) for SDK, USB/RS-485 and power
-setup. Calibration and commissioning launches open GUIs for encoder zeroing,
-per-hip tuning, mode selection and command broadcasting. The commissioning node
-replaces the gait and keyboard test; `gui:=false` supports headless operation.
+The two operator guides are:
 
-To run either trained ONNX policy or a compatible custom model, follow the
-[RL policy run guide](docs/RL_POLICY.md).
+- [Launch the calibration and commissioning GUIs](docs/GUI_LAUNCH.md): setup,
+  hardware/simulation launches, encoder zeroing, per-hip tuning and broadcasting.
+- [Run an RL policy](docs/RL_POLICY.md): policy selection, RL PD gains, speed
+  commands, arming, stopping and recovery on hardware or in simulation.
 
-The packages build successfully with the system Python 3.12 interpreter. This
-machine currently lacks the declared runtime dependencies `ros_gz_sim`,
-`ros_gz_bridge`, `joint_state_publisher_gui`, and `xacro`. Install the declared
+Commissioning's tuning export saves commissioning settings. RL gains are
+configured separately under `rl_policy_node`, as explained in the RL guide.
+
+The packages use the system Python 3.12 interpreter. Install the declared
 ROS dependencies before launching Gazebo or the full display:
 
 ```bash

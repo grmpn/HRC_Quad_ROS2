@@ -37,7 +37,7 @@ The validated Python stack uses Python 3.12 and ONNX Runtime 1.24.1 on CPU.
 needs NumPy and `onnxruntime`. ROS Python also needs the workspace's normal `rclpy`,
 `sensor_msgs`, and `hrc_interfaces` packages.
 
-Use the ROS workspace environment described in [CONTROL.md](../docs/CONTROL.md).
+Use the ROS workspace environment described in [Run an RL policy](../docs/RL_POLICY.md#prepare-the-workspace).
 Install into the interpreter that will actually run the node:
 
 ```bash
@@ -317,8 +317,9 @@ closed-loop behavior relative to training. The hardware driver's predicted
 torque-budget scaling also differs from MuJoCo's per-substep torque clamp.
 Account for these differences when testing the policy through the ROS stack;
 the supplied assets do not change the commissioned limits or gain settings.
-See [CONTROL.md](../docs/CONTROL.md) and
-[HARDWARE_SETUP.md](../docs/HARDWARE_SETUP.md) for the existing backend behavior.
+See [limits and diagnostics](../docs/GUI_LAUNCH.md#limits-and-diagnostics) for
+backend behavior and [RL PD gain configuration](../docs/RL_POLICY.md#configure-rl-pd-gains)
+for the runtime gains. Commissioning's YAML export does not set the RL gains.
 
 ## Provenance and validation
 

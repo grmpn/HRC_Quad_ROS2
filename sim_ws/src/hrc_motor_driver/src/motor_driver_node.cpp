@@ -33,7 +33,7 @@ class MotorDriver : public rclcpp::Node {
     if (get_parameter("use_sim_time").as_bool()) throw std::runtime_error("Hardware requires use_sim_time=false");
     calibration_mode_ = declare_parameter("calibration_mode", false);
     if (!declare_parameter("hardware_configured", false) || !declare_parameter("estop_verified", false))
-      throw std::runtime_error("Hardware blocked: complete docs/HARDWARE_SETUP.md and configure hardware_configured/estop_verified");
+      throw std::runtime_error("Hardware blocked: complete docs/GUI_LAUNCH.md and configure hardware_configured/estop_verified");
     const auto ports = declare_parameter<std::vector<std::string>>("ports", {"", "", "", ""});
     ids_ = declare_parameter<std::vector<int64_t>>("motor_ids", {-1, -1, -1, -1});
     auto ratios = declare_parameter<std::vector<double>>("gear_ratios", {6.33, 6.33, 6.33, 6.33});
@@ -317,7 +317,7 @@ int main(int argc, char **argv) {
   return result;
 #else
   (void)argc; (void)argv;
-  std::cerr << "Hardware backend unavailable: rebuild with -DUNITREE_SDK_PATH=/path/to/unitree_actuator_sdk. See docs/HARDWARE_SETUP.md\n";
+  std::cerr << "Hardware backend unavailable: rebuild with -DUNITREE_SDK_PATH=/path/to/unitree_actuator_sdk. See docs/GUI_LAUNCH.md\n";
   return 1;
 #endif
 }
