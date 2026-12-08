@@ -198,8 +198,8 @@ class Acceptance:
         self.passed('Idle releases all gains; selected hips follow sinusoids; unselected hips remain zero torque')
         # Rearming seeds the ramp from fresh measured feedback, not the old target.
         assert max(abs(a-b) for (_, p), (_, q) in zip(self.safe, self.safe[1:])
-                   if p.enable and q.enable for a, b in zip(p.position, q.position)) <= 0.040001
-        self.passed('Safe position targets obey 2 rad/s slew at 50 Hz')
+                   if p.enable and q.enable for a, b in zip(p.position, q.position)) <= 0.300001
+        self.passed('Safe position targets obey 15 rad/s slew at 50 Hz')
 
         # Measure a full healthy window before intentionally pausing/killing nodes.
         self.spin(5.5)

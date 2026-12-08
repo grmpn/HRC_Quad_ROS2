@@ -39,9 +39,9 @@ def test_names_and_disabled_semantics():
 
 def test_slew_from_measured_pose_and_zero_gains():
     limits = Limits()
-    previous = {key: [-0.3] * 4 if key == 'position' else [0.0] * 4 for key in FIELDS}
+    previous = {key: [-0.6, 0.6, -0.1, 0.1] if key == 'position' else [0.0] * 4 for key in FIELDS}
     next_values = limits.slew(previous, cmd(), 0.02)
-    assert next_values['position'] == pytest.approx([-0.26] * 4)
+    assert next_values['position'] == pytest.approx([-0.3, 0.3, 0.0, 0.0])
     assert next_values['kp'] == pytest.approx([0.6] * 4)
     assert next_values['kd'] == pytest.approx([0.08] * 4)
 

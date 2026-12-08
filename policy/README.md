@@ -191,9 +191,10 @@ command timeout, inference deadline, and history-gap checks remain active.
 
 Nominal training used 2 ms physics, ten substeps per target, and
 `tau = clip(30*(target-q) - dq, -10, 10)` N·m, without target slew filtering.
-Current ROS defaults cap torque at **10 N·m**, slew targets at **2 rad/s**, and
-ramp gains. Existing local YAML copies must set `limits.effort: 10.0` to adopt
-the new cap. These settings change the controller's response and remain configured in
+Current ROS defaults cap torque at **10 N·m**, slew targets at **15 rad/s**, and
+ramp gains. Existing local YAML copies must set `limits.effort: 10.0` and
+`limits.position_slew: 15.0` to adopt the current defaults. These settings change
+the controller's response and remain configured in
 [control.yaml](../sim_ws/src/hrc_control/config/control.yaml).
 
 The current ROS [simulation model](../sim_ws/src/hrc_control/model/README.md) is

@@ -7,7 +7,7 @@
     limits.effort: 10.0
     limits.kp: 30.0
     limits.kd: 2.0
-    limits.position_slew: 2.0
+    limits.position_slew: 15.0
     limits.velocity_slew: 10.0
     limits.effort_slew: 10.0
     limits.kp_slew: 30.0

@@ -228,7 +228,7 @@ before running RL—even with broadcasting OFF, its publisher still exists and
 would conflict with the RL publisher.
 
 Shared limits and watchdogs still apply. Default effort and target-slew limits
-are 10 N·m and 2 rad/s. The simulator clamps torque every physics step; the hardware
+are 10 N·m and 15 rad/s. The simulator clamps torque every physics step; the hardware
 driver scales its predicted PD/feedforward budget from the latest feedback and
 checks returned effort. This is not an instantaneous device-side torque cap.
 A broken bus can prevent delivery of zero packets; software cannot disconnect

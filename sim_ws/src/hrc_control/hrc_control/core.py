@@ -22,7 +22,7 @@ class Limits:
     effort: float = 10.0
     kp: float = 30.0
     kd: float = 2.0
-    position_slew: float = 2.0
+    position_slew: float = 15.0
     velocity_slew: float = 10.0
     effort_slew: float = 10.0
     kp_slew: float = 30.0

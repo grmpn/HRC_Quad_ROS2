@@ -45,9 +45,10 @@ python -c 'import rclpy, onnxruntime, onnx_policy'
 
 The shared torque limit is now **10 N·m** in the shipped config and both backend
 defaults. Existing local YAML files keep their previous values: set
-`limits.effort: 10.0` under `/**: ros__parameters:` in
-`local_config/rl_control.yaml` to use the new limit. Keep the rest of the shared
-limits in place. The GUI displays the loaded torque limit.
+`limits.effort: 10.0` and `limits.position_slew: 15.0` under
+`/**: ros__parameters:` in `local_config/rl_control.yaml` to use the current
+10 N·m torque and 15 rad/s position-slew defaults. Keep the rest of the shared
+limits in place. The GUI displays the loaded limits.
 
 Edit the `rl_policy_node` section of `local_config/rl_control.yaml`, retaining the
 shared `/**` limits and other settings in that file. Add this section if absent;
@@ -81,7 +82,7 @@ gains cannot be imported directly by the current RL node.
 The policy outputs hip position targets; the PD controller turns those targets
 into motor torque. Changing PD gains changes the system the policy controls.
 Current ROS defaults cap effort at **10 N·m**, matching the nominal training
-cap. ROS still slews targets at **2 rad/s** and ramps gains; training had no
+cap. ROS still slews targets at **15 rad/s** and ramps gains; training had no
 target slew filter. Account for these differences
 when evaluating behavior; a passed software test does not establish hardware
 walking performance.
@@ -158,7 +159,8 @@ an additional velocity publisher while it is open.
 
 Actual fixed-base simulator captures: [disabled GUI](images/rl-policy-gui.png)
 and [armed policy](images/rl-policy-armed.png). These are integration checks,
-not demonstrations of free walking.
+not demonstrations of free walking. The captures predate the change from
+2 to 15 rad/s default position slew.
 
 ## Stop, reset or switch policies
 
