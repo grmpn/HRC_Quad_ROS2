@@ -70,7 +70,7 @@ class Acceptance:
         self.logs.append(log)
         args = [sys.executable, str(SCRIPTS / name), '--ros-args', '--params-file', str(CONFIG), '-p', 'use_sim_time:=true']
         if name == 'commissioning_node':
-            args += ['-p', 'gui:=false']
+            args += ['-p', 'commissioning_node:gui:=false']
         process = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         self.processes[name] = process
         return process
@@ -194,7 +194,7 @@ class Acceptance:
         positions = [list(msg.position) for _, msg in self.raw[start:]]
         assert all(max(p[i] for p in positions) - min(p[i] for p in positions) > 0.095 for i in (0, 1))
         assert all(msg.kp[2] == msg.kp[3] == msg.kd[2] == msg.kd[3] == 0 for _, msg in self.raw[start:])
-        assert max(abs(t) for _, msg in self.feedback for t in msg.effort[:4]) <= 5.00001
+        assert max(abs(t) for _, msg in self.feedback for t in msg.effort[:4]) <= 10.00001
         self.passed('Idle releases all gains; selected hips follow sinusoids; unselected hips remain zero torque')
         # Rearming seeds the ramp from fresh measured feedback, not the old target.
         assert max(abs(a-b) for (_, p), (_, q) in zip(self.safe, self.safe[1:])

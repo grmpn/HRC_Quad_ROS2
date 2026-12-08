@@ -115,8 +115,14 @@ def run_gui(node, panel_type):
             panel.close()
             return
         # Drain ready feedback without starving the Tk event loop.
-        for _ in range(16):
-            rclpy.spin_once(node, timeout_sec=0.0)
+        try:
+            for _ in range(16):
+                rclpy.spin_once(node, timeout_sec=0.0)
+        except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+            # Tk catches callback exceptions, so exit through the panel instead
+            # of leaving a window open with its ROS event pump stopped.
+            panel.close()
+            return
         if time.monotonic() - panel.last_refresh >= 0.1:
             panel.refresh()
             panel.last_refresh = time.monotonic()

@@ -23,7 +23,7 @@ def cmd(**overrides):
 
 
 @pytest.mark.parametrize('field,value', [('position', math.nan), ('velocity', math.inf),
-    ('effort', 5.01), ('kp', -1), ('kd', 2.1), ('position', 2.0)])
+    ('effort', 10.01), ('kp', -1), ('kd', 2.1), ('position', 2.0)])
 def test_bad_commands_rejected(field, value):
     c = cmd()
     getattr(c, field)[2] = value
@@ -78,7 +78,9 @@ def test_replayed_command_cannot_reset_fault():
 def test_total_pd_torque_cap_and_zero_on_fault():
     guard = BackendGuard(Limits())
     guard.receive(cmd(kp=[30.0] * 4, effort=[4.0] * 4), 1)
-    assert guard.torque([-1.0] * 4, [-2.0] * 4, 1) == [5.0] * 4
+    assert guard.torque([-1.0] * 4, [-2.0] * 4, 1) == [10.0] * 4
+    assert guard.torque([1.0] * 4, [2.0] * 4, 1) == [-10.0] * 4
+    assert not Limits().command_error(cmd(effort=[10.0, -10.0, 10.0, -10.0]))
     assert guard.torque([-1.0] * 4, [-2.0] * 4, 2) == [0.0] * 4
 
 
@@ -86,7 +88,7 @@ def test_feedback_rejects_faults_and_nonfinite():
     limits = Limits()
     assert limits.feedback_error([math.nan] * 4, [0] * 4, [0] * 4)
     assert limits.feedback_error([0] * 4, [13] * 4, [0] * 4)
-    assert limits.feedback_error([0] * 4, [0] * 4, [6] * 4)
+    assert limits.feedback_error([0] * 4, [0] * 4, [11.01] * 4)
     assert not limits.feedback_error([0] * 4, [0] * 4, [0] * 4)
 
 

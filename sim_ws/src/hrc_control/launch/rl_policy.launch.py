@@ -17,6 +17,7 @@ def generate_launch_description():
         # Fully specify name/namespace so launch overrides use a node-specific YAML key.
         Node(package='hrc_control', executable='rl_policy_node', name='rl_policy_node', namespace='/', output='screen',
              parameters=common + [{'policy': LaunchConfiguration('policy'),
+                                   'gui': ParameterValue(LaunchConfiguration('gui'), value_type=bool),
                                    'policy_path': ParameterValue(LaunchConfiguration('policy_path'), value_type=str)}]),
         Node(package='hrc_control', executable='safety_node', output='screen', parameters=common),
         Node(package='hrc_control', executable='sim_node', output='screen', condition=IfCondition(sim),
@@ -32,6 +33,8 @@ def generate_launch_description():
         DeclareLaunchArgument('policy_path', default_value='',
                               description='Absolute compatible ONNX path; overrides policy'),
         DeclareLaunchArgument('sim', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('gui', default_value='true', choices=['true', 'false'],
+                              description='Open policy loading, velocity and arming controls'),
         DeclareLaunchArgument('fixed', default_value='true'),
         DeclareLaunchArgument('viewer', default_value='false'),
         DeclareLaunchArgument('config', default_value=PathJoinSubstitution(

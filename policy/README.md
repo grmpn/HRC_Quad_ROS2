@@ -154,7 +154,8 @@ float32 `[1,67]` buffer and host history/clock rules.
 ## ROS 2 setup and selection
 
 See [Run an RL policy](../docs/RL_POLICY.md) for runtime installation, gains,
-speed-stream commands, explicit arming, stop/reset, and hardware launch steps.
+GUI policy loading, velocity targets, explicit arming, stop/reset, and hardware
+launch steps. Terminal command streaming is available with `gui:=false`.
 After replacing these assets, rebuild `hrc_control` so the installed models,
 wrapper, and selector match (an already-built workspace is assumed below):
 
@@ -174,8 +175,10 @@ ros2 launch hrc_control rl_policy.launch.py sim:=true viewer:=true \
 ```
 
 Use `policy:=initial` or `policy:=domain_randomized` for the other exports.
-An absolute `policy_path:=...` overrides the preset. Select at startup and restart
-the node to switch. The launch starts unarmed; the simulation is fixed-base by
+An absolute `policy_path:=...` overrides the initial preset. The GUI opens by
+default and can load any of these presets or a custom ONNX file while disabled.
+Each successful GUI load resets velocity to zero and requires explicit arming.
+The launch starts unarmed; the simulation is fixed-base by
 default. A zero speed asks for learned standing and does not disable torque.
 
 The existing adapter samples `/joint_states` and `/policy/forward_command`, then
@@ -188,8 +191,9 @@ command timeout, inference deadline, and history-gap checks remain active.
 
 Nominal training used 2 ms physics, ten substeps per target, and
 `tau = clip(30*(target-q) - dq, -10, 10)` N·m, without target slew filtering.
-Current ROS defaults cap torque at **5 N·m**, slew targets at **2 rad/s**, and ramp
-gains. These settings change the controller's response and remain configured in
+Current ROS defaults cap torque at **10 N·m**, slew targets at **2 rad/s**, and
+ramp gains. Existing local YAML copies must set `limits.effort: 10.0` to adopt
+the new cap. These settings change the controller's response and remain configured in
 [control.yaml](../sim_ws/src/hrc_control/config/control.yaml).
 
 The current ROS [simulation model](../sim_ws/src/hrc_control/model/README.md) is
@@ -198,8 +202,8 @@ on the 3.9 kg / 44.45 mm-foot model, with only feet/floor contacts enabled.
 Thus the existing ROS simulator is an integration test, not an exact replay of
 the training plant. Matching physical masses, feet, passive springs, zeros,
 feedback units, gains, limits, and timing is necessary for a meaningful rollout
-comparison. This handoff updates policy assets and their loader; model XML,
-calibration, and commissioned limits retain their existing settings.
+comparison. The policy runtime now uses the new actors and a 10 N·m default torque cap;
+model XML and calibration retain their existing settings.
 
 ## Provenance and checks
 

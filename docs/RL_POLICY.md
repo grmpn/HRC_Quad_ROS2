@@ -1,4 +1,4 @@
-# Run an RL policy
+# Run an RL policy with the GUI
 
 `rl_policy_node` controls all four hips at 50 Hz through the safety supervisor.
 It uses calibrated joint position, velocity and measured torque, plus a forward
@@ -6,6 +6,8 @@ speed command; no IMU is required. Knees remain passive. Choose the bundled
 `initial` (original duty-0.60 trot), `domain_randomized` (mild DR, default),
 `domain_randomized_aggressive`, or a compatible custom ONNX file. The bundled
 actors use a 67-value input, including a gait clock maintained by the wrapper.
+The launch opens the policy GUI by default, with loading, velocity, arming,
+and live feedback controls.
 See [policy changes and provenance](../policy/README.md) for the three source runs.
 
 ## Prepare the workspace
@@ -39,7 +41,13 @@ source .venv/bin/activate
 python -c 'import rclpy, onnxruntime, onnx_policy'
 ```
 
-## Configure RL PD gains
+## Configure torque limits and RL PD gains
+
+The shared torque limit is now **10 N·m** in the shipped config and both backend
+defaults. Existing local YAML files keep their previous values: set
+`limits.effort: 10.0` under `/**: ros__parameters:` in
+`local_config/rl_control.yaml` to use the new limit. Keep the rest of the shared
+limits in place. The GUI displays the loaded torque limit.
 
 Edit the `rl_policy_node` section of `local_config/rl_control.yaml`, retaining the
 shared `/**` limits and other settings in that file. Add this section if absent;
@@ -59,8 +67,9 @@ rl_policy_node:
 These are the current defaults, not newly validated hardware tuning. `kp` is in
 N·m/rad and `kd` in N·m·s/rad, both joint-side. Each must be positive and within
 `limits.kp` / `limits.kd`. The same scalar pair is applied to **all four hips**.
-Per-hip RL gains are not implemented. Gains and policy selection are startup
-settings: disarm, stop the launch, edit the file, then restart.
+Per-hip RL gains are not implemented. Gains and limits are startup settings:
+disarm, stop the launch, edit the file, then restart. Policies can be switched
+inside the GUI while disabled.
 
 The commissioning GUI's **Export tuning YAML…** saves commissioning's per-hip
 gains and waveforms under `commissioning_node`, plus shared limits. It does not
@@ -71,19 +80,20 @@ gains cannot be imported directly by the current RL node.
 
 The policy outputs hip position targets; the PD controller turns those targets
 into motor torque. Changing PD gains changes the system the policy controls.
-Current ROS defaults also cap effort at **5 N·m** and target slew at **2 rad/s**,
-while training used 10 N·m and no target slew filter. Account for these differences
+Current ROS defaults cap effort at **10 N·m**, matching the nominal training
+cap. ROS still slews targets at **2 rad/s** and ramps gains; training had no
+target slew filter. Account for these differences
 when evaluating behavior; a passed software test does not establish hardware
 walking performance.
 
-## Launch one policy
+## Launch the policy GUI
 
 Stop calibration, commissioning, other controllers and bus tools first. Turning
 off commissioning broadcasts is insufficient: its publisher still exists and
 conflicts with the RL publisher. Support the robot for initial hardware tests
 and keep the physical E-stop accessible.
 
-Terminal 1, hardware:
+Hardware:
 
 ```bash
 ros2 launch hrc_control rl_policy.launch.py policy:=domain_randomized \
@@ -101,8 +111,11 @@ ros2 launch hrc_control rl_policy.launch.py \
   hardware_config:="$PWD/local_config/hardware.yaml"
 ```
 
-`policy_path` overrides `policy`. The launch starts unarmed. It runs the policy,
-supervisor and one backend; it does not open the commissioning GUI.
+`policy_path` overrides `policy` for the initial selection. The GUI starts
+unarmed at zero velocity and runs alongside the supervisor and one backend.
+Use **Load selected policy** or **Load ONNX file…** to switch later. The
+bundled choices are the three replacement trot actors in `policy/`; the old
+December 1 actors are no longer bundled.
 
 ### Simulation instead of hardware
 
@@ -115,64 +128,85 @@ ros2 launch hrc_control rl_policy.launch.py sim:=true viewer:=true policy:=initi
 ```
 
 No motor ports are opened. The body is fixed by default; `fixed:=false` permits
-free motion. `viewer:=false` runs headlessly. Speed commands and arming are the
-same for simulation and hardware. The ROS simulator still uses the legacy
+free motion. `viewer:=false` hides only the MuJoCo viewer; the policy GUI still opens.
+Use `gui:=false viewer:=false` for a fully headless launch. The policy GUI
+works the same way for simulation and hardware. The ROS simulator still uses the legacy
 4.045104 kg / 40 mm-foot model, while these policies were trained on the updated
 3.9 kg / 44.45 mm-foot model with feet-only contacts. This launch checks integration;
 it does not reproduce the training plant exactly. See
 [training differences](../policy/README.md#differences-from-the-training-plant).
 
-## Send a speed and arm
+## Load, set velocity and arm
 
-Terminal 2: keep exactly one forward-command publisher running at 20 Hz:
+1. Wait for **DISABLED** and fresh hip feedback. Check the displayed loaded file,
+   PD gains and torque limit.
+2. Choose `initial`, `domain_randomized` (mild DR), or
+   `domain_randomized_aggressive`, then click **Load selected policy**. Use
+   **Load ONNX file…** for a compatible custom actor. Loading requires fresh
+   disabled supervision, validates the model, clears history/phase and returns
+   the velocity target to zero. A rejected file leaves the previous model loaded.
+3. Enter a forward target in `[-0.30, +0.30]` m/s and click **Apply velocity**.
+   Positive is nose-forward (CAD -x). Editing the field alone changes nothing.
+4. Click **Arm policy**. The supervisor checks backend health and applies its
+   target/gain ramp. Loading or applying velocity never arms automatically.
+
+**Apply velocity** also works while armed. **Zero velocity / stand** requests
+learned standing with torque; **Disarm / release torque** releases torque and
+resets the velocity target to zero. Lateral and yaw commands are unsupported.
+The GUI supplies the sole `/policy/forward_command` stream at 20 Hz. Do not run
+an additional velocity publisher while it is open.
+
+Actual fixed-base simulator captures: [disabled GUI](images/rl-policy-gui.png)
+and [armed policy](images/rl-policy-armed.png). These are integration checks,
+not demonstrations of free walking.
+
+## Stop, reset or switch policies
+
+Click **Disarm / release torque** before changing models or exiting. Closing the
+window also requests disarm and shuts down the launched stack. Disarming does
+not support the robot. To switch policies, wait for **DISABLED**, load a model,
+set the velocity, and arm explicitly. Gains and limits still require a restart.
+
+A missing or invalid velocity command, stale feedback, inference failure or
+sampling gap releases torque and faults an armed supervisor. The default
+velocity-stream timeout is 0.3 s. Restoring inputs never automatically rearms.
+After correcting the cause, click **Disarm / release torque**, then **Reset
+fault**. Wait for **DISABLED**, review the target, and click **Arm policy**.
+History and gait phase start fresh after recovery.
+
+## Terminal control without the GUI
+
+Add `gui:=false` to either launch above. Keep exactly one velocity publisher
+running in a second sourced terminal:
 
 ```bash
 ros2 topic pub -r 20 /policy/forward_command std_msgs/msg/Float64 '{data: 0.0}'
 ```
 
-Terminal 3: check fresh feedback, healthy backend status, `DISABLED` state and
-the actual loaded gains:
+In another sourced terminal, check readiness and arm deliberately:
 
 ```bash
 ros2 topic echo /joint_states --once
 ros2 topic echo /motor_status --once
-ros2 topic echo /controller/state --once
+ros2 topic echo /controller/state --once  # Must be DISABLED.
 ros2 param get /rl_policy_node kp
 ros2 param get /rl_policy_node kd
-```
-
-Then arm deliberately:
-
-```bash
+ros2 param get /rl_policy_node limits.effort
 ros2 service call /controller/enable std_srvs/srv/SetBool '{data: true}'
 ```
 
-Zero speed requests learned standing **with torque**. Commands are in m/s,
-within `[-0.3, 0.3]`; positive is toward the nose (CAD -x). To test another speed,
-disarm first, stop Terminal 2's publisher, restart it with e.g. `{data: 0.05}`,
-then rearm. Lateral and yaw commands are unsupported.
-
-## Stop, reset or switch policies
-
-Disarm before stopping the publisher or launch:
+Disarm before changing the publisher's velocity, switching the startup policy
+or stopping the launch:
 
 ```bash
 ros2 service call /controller/enable std_srvs/srv/SetBool '{data: false}'
 ```
 
-Then Ctrl-C Terminal 2 and Terminal 1. Disarming releases torque; it does not
-support the robot. To switch models or gains, restart Terminal 1 with the new
-selection/configuration, restore the speed stream and rearm explicitly.
-
-A missing or invalid speed command, stale feedback, inference failure or sampling
-gap releases torque and faults an armed supervisor. The default speed-command
-timeout is 0.3 s. Restoring the stream does not automatically rearm. After fixing
-the cause, restore a valid command stream and fresh feedback, then:
+For fault recovery, keep the valid velocity stream running, disarm, then:
 
 ```bash
-ros2 service call /controller/enable std_srvs/srv/SetBool '{data: false}'
 ros2 service call /controller/reset_fault std_srvs/srv/Trigger '{}'
-ros2 topic echo /controller/state --once  # Wait for DISABLED before continuing.
+ros2 topic echo /controller/state --once  # Wait for DISABLED.
 ros2 service call /controller/enable std_srvs/srv/SetBool '{data: true}'
 ```
 

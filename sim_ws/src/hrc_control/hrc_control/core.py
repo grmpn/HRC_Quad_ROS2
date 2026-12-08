@@ -19,7 +19,7 @@ class Limits:
     lower: list = field(default_factory=lambda: [-1.570796327, -1.047197551, -1.570796327, -1.570796327])
     upper: list = field(default_factory=lambda: [1.047197551, 1.570796327, 1.047197551, 1.047197551])
     velocity: float = 4.0
-    effort: float = 5.0
+    effort: float = 10.0
     kp: float = 30.0
     kd: float = 2.0
     position_slew: float = 2.0

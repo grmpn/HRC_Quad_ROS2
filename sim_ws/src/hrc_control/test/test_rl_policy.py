@@ -201,3 +201,67 @@ def test_failures_release_and_require_supervisor_disarm(node, failure):
     controller.tick()
     assert messages[-1].enable and not any(messages[-1].kp)
     assert not controller.blocked
+
+
+@pytest.mark.parametrize('selection', ['initial', 'domain_randomized', 'domain_randomized_aggressive'])
+def test_policy_replacement_requires_rearm_and_resets_history(node, selection):
+    controller, clock, messages, feedback, advance = node
+    controller.policy(*controller.feedback, controller.forward)
+    result = controller.set_parameters_atomically([
+        Parameter('policy', value=selection), Parameter('policy_path', value='')])
+    assert result.successful, result.reason
+    assert controller.loaded_path == policy_path(selection, '')
+    assert controller.policy.gait_task
+    assert controller.policy.history is None and controller.policy.phase == 0.0
+    assert controller.state == 'DISABLED'
+    advance()
+    controller.tick()
+    assert messages[-1].enable and not any(messages[-1].kp)
+    assert controller.policy.history is None
+
+
+@pytest.mark.parametrize('state,age', [('ARMED', 0.0), ('FAULT: interrupted', 0.0),
+                                       ('DISABLED', 1.0), ('', 0.0)])
+def test_policy_replacement_rejects_without_fresh_disabled_state(node, state, age):
+    controller, clock, *_ = node
+    old, path = controller.policy, controller.loaded_path
+    controller.state, controller.state_time = state, clock.wall - age
+    result = controller.set_parameters_atomically([Parameter('policy', value='initial')])
+    assert not result.successful and 'DISABLED' in result.reason
+    assert controller.policy is old and controller.loaded_path == path
+    assert controller.get_parameter('policy').value == 'domain_randomized'
+
+
+def test_invalid_policy_update_preserves_loaded_actor_and_parameters(node, tmp_path):
+    controller, *_ = node
+    old, path = controller.policy, controller.loaded_path
+    invalid = tmp_path / 'invalid.onnx'
+    invalid.write_text('invalid graph')
+    for values in ({'policy_path': str(invalid)}, {'policy': 'unknown'}, {'policy': 3},
+                   {'policy': 'initial', 'kp': 4.0}):
+        result = controller.set_parameters_atomically([Parameter(k, value=v) for k, v in values.items()])
+        assert not result.successful
+        assert controller.policy is old and controller.loaded_path == path
+        assert controller.get_parameter('policy').value == 'domain_randomized'
+        assert controller.get_parameter('policy_path').value == ''
+
+
+def test_custom_policy_switch_and_disarm_releases_immediately(node, tmp_path):
+    controller, clock, messages, feedback, advance = node
+    path = custom_model(tmp_path / 'custom.onnx')
+    result = controller.set_parameters_atomically([Parameter('policy_path', value=str(path))])
+    assert result.successful, result.reason
+    assert controller.loaded_path == path and not controller.policy.gait_task
+    controller.on_state(String(data='ARMED'))
+    advance()
+    controller.tick()
+    assert any(messages[-1].kp)
+    requests = []
+    controller.enable_client = SimpleNamespace(service_is_ready=lambda: True,
+                                               call_async=lambda req: requests.append(req.data))
+    controller.disarm()
+    assert requests == [False] and controller.blocked
+    assert not messages[-1].enable and not any(messages[-1].kp)
+    advance()
+    controller.tick()
+    assert not messages[-1].enable

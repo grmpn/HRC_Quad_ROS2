@@ -14,8 +14,8 @@ The two operator guides are:
 
 - [Launch the calibration and commissioning GUIs](docs/GUI_LAUNCH.md): setup,
   hardware/simulation launches, encoder zeroing, per-hip tuning and broadcasting.
-- [Run an RL policy](docs/RL_POLICY.md): policy selection, RL PD gains, speed
-  commands, arming, stopping and recovery on hardware or in simulation.
+- [Run an RL policy with the GUI](docs/RL_POLICY.md): policy loading, velocity
+  targets, RL PD gains, arming, stopping and recovery on hardware or in simulation.
 
 Commissioning's tuning export saves commissioning settings. RL gains are
 configured separately under `rl_policy_node`, as explained in the RL guide.

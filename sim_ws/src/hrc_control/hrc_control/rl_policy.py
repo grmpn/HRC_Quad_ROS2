@@ -5,13 +5,17 @@ import time
 
 from ament_index_python.packages import get_package_share_directory
 from onnx_policy import MotorPolicy
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float64, String
+from std_srvs.srv import SetBool
 
-from .common import (COMMAND_QOS, StampGuard, Timing, command, freeze_parameters,
-                     load_limits, parameter, positive, spin_main)
+from .common import (COMMAND_QOS, StampGuard, Timing, command,
+                     load_limits, parameter, positive)
 from .core import FIELDS, NAMES
+
+PRESETS = ('initial', 'domain_randomized', 'domain_randomized_aggressive')
 
 
 def policy_path(selection, override):
@@ -21,7 +25,7 @@ def policy_path(selection, override):
         if not path.is_absolute():
             raise ValueError('policy_path must be absolute')
     else:
-        if selection not in ('initial', 'domain_randomized', 'domain_randomized_aggressive'):
+        if selection not in PRESETS:
             raise ValueError('policy must be initial, domain_randomized, or domain_randomized_aggressive; '
                              'otherwise supply policy_path')
         path = Path(get_package_share_directory('hrc_control')) / 'policy' / f'{selection}.onnx'
@@ -35,10 +39,12 @@ class RLPolicyNode(Node):
 
     def __init__(self):
         super().__init__('rl_policy_node')
+        self.gui = parameter(self, 'gui', True)
         self.limits = load_limits(self)
         path = policy_path(parameter(self, 'policy', 'domain_randomized'),
                            parameter(self, 'policy_path', ''))
         self.policy = MotorPolicy(path)
+        self.loaded_path = path
         self.period = self.policy.contract['control_dt']
         self.kp = positive(self, 'kp', 30.0)
         self.kd = positive(self, 'kd', 1.0)
@@ -58,6 +64,7 @@ class RLPolicyNode(Node):
         self.last_wall = None
         self.blocked, self.reason = False, ''
         self.pub = self.create_publisher(type(command(self)), '/joint_commands', COMMAND_QOS)
+        self.enable_client = self.create_client(SetBool, '/controller/enable')
         self.create_subscription(JointState, '/joint_states', self.on_feedback, COMMAND_QOS)
         self.create_subscription(Float64, '/policy/forward_command', self.on_forward, COMMAND_QOS)
         self.create_subscription(String, '/controller/state', self.on_state, 1)
@@ -65,8 +72,42 @@ class RLPolicyNode(Node):
         # Sample in the backend's time domain, but watch pauses using steady time.
         self.create_timer(self.period, self.tick)
         self.create_timer(self.period, self.watchdog, clock=self.timing.clock)
-        freeze_parameters(self)
-        self.get_logger().info(f'Loaded {path}; publish forward_command and explicitly arm to run')
+        self.add_on_set_parameters_callback(self.configure)
+        self.get_logger().info(f'Loaded {path}; set a forward target and explicitly arm to run')
+
+    def require_disabled(self):
+        """Keep policy replacement and file dialogs outside active control."""
+        if self.state != 'DISABLED' or time.monotonic() - self.state_time >= self.state_timeout:
+            raise ValueError('Disarm/reset and wait for fresh DISABLED state before loading a policy')
+
+    def configure(self, parameters):
+        """Validate a replacement completely before swapping the active actor."""
+        try:
+            if any(p.name not in ('policy', 'policy_path') or not isinstance(p.value, str)
+                   for p in parameters):
+                raise ValueError('Only policy and policy_path can change; other settings require a restart')
+            self.require_disabled()
+            values = {key: self.get_parameter(key).value for key in ('policy', 'policy_path')}
+            values.update({p.name: p.value for p in parameters})
+            path = policy_path(values['policy'], values['policy_path'])
+            # Prevent supervisor arming during model validation. A slow load may
+            # expire freshness; it must never resume a previously armed actor.
+            self.stop('Validating replacement policy')
+            candidate = MotorPolicy(path)
+            self.require_disabled()
+            self.policy, self.loaded_path = candidate, path
+            self.clear_history()
+            self.get_logger().info(f'Loaded {path}; explicit arming required')
+            return SetParametersResult(successful=True)
+        except Exception as error:
+            return SetParametersResult(successful=False, reason=str(error))
+
+    def disarm(self):
+        """Release immediately and ask the supervisor to acknowledge disable."""
+        self.stop('Disarm requested')
+        if self.enable_client.service_is_ready():
+            return self.enable_client.call_async(SetBool.Request(data=False))
+        return None
 
     def clear_history(self):
         self.policy.reset()
@@ -184,4 +225,25 @@ class RLPolicyNode(Node):
 
 
 def main():
-    spin_main(RLPolicyNode)
+    import rclpy
+    rclpy.init()
+    node = None
+    try:
+        node = RLPolicyNode()
+        if node.gui:
+            from .gui import run_gui
+            from .rl_policy_gui import RLPolicyGUI
+            run_gui(node, RLPolicyGUI)
+        else:
+            rclpy.spin(node)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        if node is not None:
+            if rclpy.ok():
+                future = node.disarm()
+                if future is not None:
+                    rclpy.spin_until_future_complete(node, future, timeout_sec=0.3)
+            node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()

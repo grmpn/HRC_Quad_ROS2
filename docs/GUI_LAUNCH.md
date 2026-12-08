@@ -192,7 +192,7 @@ ros2 launch hrc_control motor_test.launch.py \
 `rl_policy_node.kd`. Passing this export to the RL launch would apply its shared
 limits, but RL gains would remain at their own defaults unless explicitly set.
 The RL implementation uses one scalar gain pair for all four hips, rather than
-commissioning's per-hip pairs. See [Configure RL PD gains](RL_POLICY.md#configure-rl-pd-gains).
+commissioning's per-hip pairs. See [Configure RL PD gains](RL_POLICY.md#configure-torque-limits-and-rl-pd-gains).
 
 ## Launch the same commissioning GUI in simulation
 
@@ -217,7 +217,8 @@ ros2 run hrc_control calibration_node --hardware-config "$PWD/local_config/hardw
 ```
 
 Add `--terminal` to that command for the optional text interface. A standalone
-commissioning node accepts `--ros-args -p gui:=false`.
+commissioning node accepts `--ros-args -p commissioning_node:gui:=false`
+(the node-qualified parameter also overrides a named YAML section).
 
 ## Limits and diagnostics
 
@@ -227,7 +228,7 @@ before running RL—even with broadcasting OFF, its publisher still exists and
 would conflict with the RL publisher.
 
 Shared limits and watchdogs still apply. Default effort and target-slew limits
-are 5 N·m and 2 rad/s. The simulator clamps torque every physics step; the hardware
+are 10 N·m and 2 rad/s. The simulator clamps torque every physics step; the hardware
 driver scales its predicted PD/feedforward budget from the latest feedback and
 checks returned effort. This is not an instantaneous device-side torque cap.
 A broken bus can prevent delivery of zero packets; software cannot disconnect

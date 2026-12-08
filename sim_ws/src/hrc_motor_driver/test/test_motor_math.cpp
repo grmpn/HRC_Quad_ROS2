@@ -13,7 +13,9 @@ TEST(Calibration, MirroredPositionVelocityEffortRoundTrips) {
 
 TEST(TorqueBudget, DoesNotHideOpposingPDTerms) {
   EXPECT_DOUBLE_EQ(hrc::torque_scale(0, 2, 1, 0.1, 0.2, 5), 1);
-  double scale = hrc::torque_scale(3, 30, 2, 1, -5, 5);
-  EXPECT_NEAR(scale, 5.0 / 43, 1e-12);
-  EXPECT_LE(scale * (3 + 30 + 10), 5);
+  for (double limit : {5.0, 10.0}) {
+    double scale = hrc::torque_scale(3, 30, 2, 1, -5, limit);
+    EXPECT_NEAR(scale, limit / 43, 1e-12);
+    EXPECT_LE(scale * (3 + 30 + 10), limit);
+  }
 }

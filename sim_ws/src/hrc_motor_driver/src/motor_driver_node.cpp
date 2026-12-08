@@ -44,7 +44,7 @@ class MotorDriver : public rclcpp::Node {
     for (auto size : {ports.size(), ids_.size(), ratios.size(), signs.size(), offsets.size(), lower_.size(), upper_.size()})
       if (size != 4) throw std::runtime_error("Exactly four motors/limits required");
     velocity_limit_ = positive("limits.velocity", 4.0);
-    torque_limit_ = positive("limits.effort", 5.0);
+    torque_limit_ = positive("limits.effort", 10.0);
     kp_limit_ = positive("limits.kp", 30.0);
     kd_limit_ = positive("limits.kd", 2.0);
     measured_velocity_ = positive("limits.feedback_velocity", 12.0);

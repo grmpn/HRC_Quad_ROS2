@@ -4,7 +4,7 @@
     limits.lower: [-1.570796327, -1.047197551, -1.570796327, -1.570796327]
     limits.upper: [1.047197551, 1.570796327, 1.047197551, 1.047197551]
     limits.velocity: 4.0
-    limits.effort: 5.0
+    limits.effort: 10.0
     limits.kp: 30.0
     limits.kd: 2.0
     limits.position_slew: 2.0
@@ -29,6 +29,7 @@ commissioning_node:
 
 rl_policy_node:
   ros__parameters:
+    gui: true
     policy: domain_randomized  # initial | domain_randomized (mild) | domain_randomized_aggressive
     policy_path: ""  # Absolute compatible ONNX path overrides the bundled policy.
     kp: 30.0
