@@ -21,8 +21,9 @@ def policy_path(selection, override):
         if not path.is_absolute():
             raise ValueError('policy_path must be absolute')
     else:
-        if selection not in ('initial', 'domain_randomized'):
-            raise ValueError('policy must be initial or domain_randomized, or supply policy_path')
+        if selection not in ('initial', 'domain_randomized', 'domain_randomized_aggressive'):
+            raise ValueError('policy must be initial, domain_randomized, or domain_randomized_aggressive; '
+                             'otherwise supply policy_path')
         path = Path(get_package_share_directory('hrc_control')) / 'policy' / f'{selection}.onnx'
     if not path.is_file():
         raise ValueError(f'Policy file does not exist: {path}')

@@ -29,7 +29,7 @@ commissioning_node:
 
 rl_policy_node:
   ros__parameters:
-    policy: domain_randomized  # initial | domain_randomized
+    policy: domain_randomized  # initial | domain_randomized (mild) | domain_randomized_aggressive
     policy_path: ""  # Absolute compatible ONNX path overrides the bundled policy.
     kp: 30.0
     kd: 1.0

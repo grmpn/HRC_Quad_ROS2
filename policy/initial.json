@@ -1,7 +1,7 @@
 {
   "training_steps": 15052800,
-  "checkpoint_sha256": "2d1172c0e566a148361b8ad388e2f1ec82d7e7738a9263adf16a8eb3e049b56c",
-  "model_sha256": "b09ae85b5cf1f9b7273cc76651bac678f1840f28601a463229a3dbe64b50fc72",
+  "checkpoint_sha256": "2d861b22ef9b00636599bb405f7dc3a43a91458c27b2176135a39714ad687efa",
+  "model_sha256": "d14df23336625482bb72b4c0e9c6dd6ea610c9b555172318f2670b327bf748b2",
   "no_imu": true,
   "frame_size": 13,
   "history": 5,
@@ -12,6 +12,26 @@
     0.0,
     0.0
   ],
+  "gait_task": true,
+  "gait": "trot",
+  "gait_phase_offsets": [
+    0.0,
+    0.5,
+    0.0,
+    0.5
+  ],
+  "gait_duty_factor": 0.6,
+  "gait_speed_scale": 1.0,
+  "gait_max_frequency": 2.0,
+  "natural_hz": 0.7692809217511606,
+  "actor_clock_fields": [
+    "sin(2*pi*phase)",
+    "cos(2*pi*phase)"
+  ],
+  "action_size": 4,
+  "symmetric_actions": false,
+  "domain_randomization": false,
+  "training_randomization": null,
   "frame_fields": [
     "hip_position_rad[4]",
     "hip_velocity_rad_s[4]",

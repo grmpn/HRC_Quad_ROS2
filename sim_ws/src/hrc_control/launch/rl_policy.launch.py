@@ -28,7 +28,7 @@ def generate_launch_description():
     ]
     return LaunchDescription([
         DeclareLaunchArgument('policy', default_value='domain_randomized',
-                              description='Bundled initial or domain_randomized policy'),
+                              description='Bundled initial, domain_randomized (mild), or domain_randomized_aggressive policy'),
         DeclareLaunchArgument('policy_path', default_value='',
                               description='Absolute compatible ONNX path; overrides policy'),
         DeclareLaunchArgument('sim', default_value='false', choices=['true', 'false']),

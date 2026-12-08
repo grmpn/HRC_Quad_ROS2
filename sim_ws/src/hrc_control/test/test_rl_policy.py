@@ -19,21 +19,28 @@ import rclpy
 from rclpy.parameter import Parameter
 
 
-@pytest.mark.parametrize('selection', ['initial', 'domain_randomized'])
+@pytest.mark.parametrize('selection', ['initial', 'domain_randomized', 'domain_randomized_aggressive'])
 def test_bundled_history_matches_direct_graph(selection):
     policy = MotorPolicy(policy_path(selection, ''))
     frames = []
-    for tick in range(8):
-        q = np.arange(4, dtype=np.float32) * 0.03 + tick * 0.01
-        dq, tau, forward = q * 2, q * 3, tick * 0.01
+    phase = 0.0
+    assert policy.history is None and policy.phase == 0.0
+    for tick, forward in enumerate([0., .15] + [.3] * 75 + [-.15, .01, 0., -.3]):
+        q = np.arange(4, dtype=np.float32) * 0.03 + (tick % 8) * 0.01
+        dq, tau = q * 2, q * 3
         frame = np.concatenate((q, dq, tau, [forward])).astype(np.float32)
         frames = [frame] * 5 if not frames else [frame, *frames[:4]]
         targets = policy(q, dq, tau, forward)
-        observation = np.asarray(frames).reshape(1, 65)
-        np.testing.assert_array_equal(policy.history.reshape(1, 65), observation)
+        np.testing.assert_array_equal(policy.history, frames)
+        observation = np.r_[np.asarray(frames).ravel(), np.sin(2 * np.pi * phase),
+                            np.cos(2 * np.pi * phase)].astype(np.float32)[None]
         reference = policy.session.run(['hip_targets'], {'observation': observation})[0][0]
         np.testing.assert_array_equal(targets, reference)
+        hz = min(0.7692809217511606 * (1 + abs(forward) / .3), 2.)
+        phase = (phase + hz * .02) % 1 if abs(forward) > .01 else 0.
+        assert policy.phase == pytest.approx(phase)
     policy.reset()
+    assert policy.phase == 0.0
     policy(q, dq, tau, forward)
     np.testing.assert_array_equal(policy.history, np.tile(frame, (5, 1)))
 
@@ -71,7 +78,12 @@ def test_arbitrary_architecture_weights_path_and_optional_metadata(tmp_path):
 
 @pytest.mark.parametrize('changes', [dict(input_width=64), dict(output_width=3),
     dict(dtype=11), dict(metadata={'history_order': 'oldest_first'}),
-    dict(metadata={'joint_order': list(reversed(NAMES))}), dict(value=math.nan)])
+    dict(metadata={'joint_order': list(reversed(NAMES))}), dict(value=math.nan),
+    dict(input_width=67), dict(metadata={'gait_task': 'true'}),
+    dict(input_width=67, metadata={'gait_task': True}),
+    dict(input_width=67, metadata={'gait_task': True,
+         'actor_clock_fields': ['sin(2*pi*phase)', 'cos(2*pi*phase)'],
+         'natural_hz': math.nan, 'gait_speed_scale': 1., 'gait_max_frequency': 2.})])
 def test_reject_incompatible_custom_models(tmp_path, changes):
     with pytest.raises(ValueError):
         MotorPolicy(custom_model(tmp_path / 'bad.onnx', **changes))
@@ -132,6 +144,7 @@ def test_ordering_explicit_arming_reset_and_startup_only_parameters(node):
     assert not controller.set_parameters_atomically([Parameter('policy', value='initial')]).successful
     controller.on_state(String(data='DISABLED'))
     assert controller.policy.history is None
+    assert controller.policy.phase == 0.0
 
 
 @pytest.mark.parametrize('failure', ['timeout', 'invalid_command', 'duplicate_command',

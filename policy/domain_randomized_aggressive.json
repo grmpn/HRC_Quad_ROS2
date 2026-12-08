@@ -1,0 +1,291 @@
+{
+  "training_steps": 30105600,
+  "checkpoint_sha256": "0cb33c3ebd5a01aaceac4572dea8d2a3ccd5d7c5355ffc42559c53b8e37aea26",
+  "model_sha256": "d14df23336625482bb72b4c0e9c6dd6ea610c9b555172318f2670b327bf748b2",
+  "no_imu": true,
+  "frame_size": 13,
+  "history": 5,
+  "history_order": "newest_first",
+  "control_dt": 0.02,
+  "command_limits": [
+    0.3,
+    0.0,
+    0.0
+  ],
+  "gait_task": true,
+  "gait": "trot",
+  "gait_phase_offsets": [
+    0.0,
+    0.5,
+    0.0,
+    0.5
+  ],
+  "gait_duty_factor": 0.6,
+  "gait_speed_scale": 1.0,
+  "gait_max_frequency": 2.0,
+  "natural_hz": 0.7692809217511606,
+  "actor_clock_fields": [
+    "sin(2*pi*phase)",
+    "cos(2*pi*phase)"
+  ],
+  "action_size": 4,
+  "symmetric_actions": false,
+  "domain_randomization": true,
+  "domain_profile": "aggressive",
+  "training_randomization": {
+    "version": 2,
+    "uniform_parameters": {
+      "mass": {
+        "low": [
+          0.8,
+          0.9,
+          0.9,
+          0.9,
+          0.9,
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "high": [
+          1.2,
+          1.1,
+          1.1,
+          1.1,
+          1.1,
+          1.1,
+          1.1,
+          1.1,
+          1.1
+        ]
+      },
+      "com": {
+        "low": [
+          -0.01,
+          -0.01,
+          -0.005
+        ],
+        "high": [
+          0.01,
+          0.01,
+          0.005
+        ]
+      },
+      "friction": {
+        "low": [
+          0.3
+        ],
+        "high": [
+          1.5
+        ]
+      },
+      "kp": {
+        "low": [
+          0.8,
+          0.8,
+          0.8,
+          0.8
+        ],
+        "high": [
+          1.2,
+          1.2,
+          1.2,
+          1.2
+        ]
+      },
+      "kd": {
+        "low": [
+          0.8,
+          0.8,
+          0.8,
+          0.8
+        ],
+        "high": [
+          1.2,
+          1.2,
+          1.2,
+          1.2
+        ]
+      },
+      "strength": {
+        "low": [
+          0.8,
+          0.8,
+          0.8,
+          0.8
+        ],
+        "high": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "damping": {
+        "low": [
+          0.6,
+          0.6,
+          0.6,
+          0.6,
+          0.6,
+          0.6,
+          0.6,
+          0.6
+        ],
+        "high": [
+          1.4,
+          1.4,
+          1.4,
+          1.4,
+          1.4,
+          1.4,
+          1.4,
+          1.4
+        ]
+      },
+      "armature": {
+        "low": [
+          0.8,
+          0.8,
+          0.8,
+          0.8
+        ],
+        "high": [
+          1.2,
+          1.2,
+          1.2,
+          1.2
+        ]
+      },
+      "coulomb": {
+        "low": [
+          0.005,
+          0.001,
+          0.005,
+          0.001,
+          0.005,
+          0.001,
+          0.005,
+          0.001
+        ],
+        "high": [
+          0.08,
+          0.02,
+          0.08,
+          0.02,
+          0.08,
+          0.02,
+          0.08,
+          0.02
+        ]
+      },
+      "contact": {
+        "low": [
+          0.6,
+          0.8
+        ],
+        "high": [
+          1.4,
+          1.2
+        ]
+      },
+      "slope": {
+        "low": [
+          -0.05235987755982989,
+          -0.05235987755982989
+        ],
+        "high": [
+          0.05235987755982989,
+          0.05235987755982989
+        ]
+      },
+      "position_bias": {
+        "low": [
+          -0.05235987755982989,
+          -0.05235987755982989,
+          -0.05235987755982989,
+          -0.05235987755982989
+        ],
+        "high": [
+          0.05235987755982989,
+          0.05235987755982989,
+          0.05235987755982989,
+          0.05235987755982989
+        ]
+      },
+      "torque_bias": {
+        "low": [
+          -0.4,
+          -0.4,
+          -0.4,
+          -0.4
+        ],
+        "high": [
+          0.4,
+          0.4,
+          0.4,
+          0.4
+        ]
+      },
+      "torque_scale": {
+        "low": [
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "high": [
+          1.1,
+          1.1,
+          1.1,
+          1.1
+        ]
+      }
+    },
+    "noise_std": {
+      "position": 0.006,
+      "velocity": 0.1,
+      "torque": 0.2
+    },
+    "total_delay_seconds": [
+      0.0,
+      0.016
+    ],
+    "initial_hip_offset_rad": 0.04,
+    "initial_roll_pitch_rad": 0.05235987755982989,
+    "push_force_N": [
+      2.0,
+      5.0
+    ],
+    "push_interval_seconds": [
+      3.0,
+      6.0
+    ],
+    "push_duration_seconds": 0.1,
+    "coulomb_smoothing_rad_s": 0.1,
+    "spring_randomization": false
+  },
+  "frame_fields": [
+    "hip_position_rad[4]",
+    "hip_velocity_rad_s[4]",
+    "hip_torque_Nm[4]",
+    "forward_command_m_s"
+  ],
+  "joint_order": [
+    "Leg_1_Hip",
+    "Leg_2_Hip",
+    "Leg_3_Hip",
+    "Leg_4_Hip"
+  ],
+  "normalization": "included; supply raw output-side SI measurements",
+  "outputs": {
+    "action": "normalized [-1, 1]",
+    "hip_targets": "output-side joint radians"
+  },
+  "servo": {
+    "kp": 30.0,
+    "kd": 1.0,
+    "torque_limit_Nm": 10.0
+  },
+  "validation_max_action_error": 2.980232238769531e-07
+}

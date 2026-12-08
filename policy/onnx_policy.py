@@ -36,7 +36,6 @@ class MotorPolicy:
         inputs = self.session.get_inputs()
         if len(inputs) != 1:
             raise ValueError('Policy must have exactly one observation input')
-        check_tensor(inputs[0], 'observation', 65)
         outputs = {value.name: value for value in self.session.get_outputs()}
         if 'hip_targets' not in outputs:
             raise ValueError('Policy must output hip_targets in absolute joint radians')
@@ -48,14 +47,27 @@ class MotorPolicy:
             if key in metadata and metadata[key] != expected:
                 raise ValueError(f'Incompatible policy contract: {key}')
         self.contract = {**CONTRACT, **metadata}
-        self.history = None
+        self.gait_task = metadata.get('gait_task', False)
+        if not isinstance(self.gait_task, bool):
+            raise ValueError('gait_task must be a boolean')
+        if self.gait_task:
+            if metadata.get('actor_clock_fields') != ['sin(2*pi*phase)', 'cos(2*pi*phase)']:
+                raise ValueError('Gait policy must declare sine/cosine clock fields')
+            for key in ('natural_hz', 'gait_speed_scale', 'gait_max_frequency'):
+                value = metadata.get(key)
+                if (type(value) not in (int, float) or not np.isfinite(value) or
+                        value < 0 or key != 'gait_speed_scale' and value == 0):
+                    raise ValueError(f'Invalid gait clock parameter: {key}')
+        check_tensor(inputs[0], 'observation', 67 if self.gait_task else 65)
+        self.reset()
         # Exercise the graph before any ROS publishers or motor commands exist.
         self([0.0] * 4, [0.0] * 4, [0.0] * 4, 0.0)
         self.reset()
 
     def reset(self):
-        """Clear history; the next measurement fills every initial frame."""
+        """Clear history and phase; the next measurement fills every initial frame."""
         self.history = None
+        self.phase = 0.
 
     def __call__(self, position, velocity, torque, forward):
         """Consume one fresh sample at the checkpoint's control period."""
@@ -72,9 +84,18 @@ class MotorPolicy:
         else:
             self.history[1:] = self.history[:-1].copy()
             self.history[0] = frame
-        result = self.session.run(["hip_targets"], {"observation": self.history.reshape(1, -1)})[0]
+        observation = self.history.reshape(-1)
+        if self.gait_task:
+            observation = np.r_[observation, np.sin(2 * np.pi * self.phase),
+                                np.cos(2 * np.pi * self.phase)].astype(np.float32)
+        result = self.session.run(["hip_targets"], {"observation": observation[None]})[0]
         if result.shape != (1, 4) or result.dtype != np.float32 or not np.isfinite(result).all():
             raise ValueError('Policy returned invalid hip_targets')
+        if self.gait_task:
+            frequency = min(self.contract['natural_hz'] * (1 + self.contract['gait_speed_scale']
+                            * abs(forward) / self.contract['command_limits'][0]),
+                            self.contract['gait_max_frequency'])
+            self.phase = (self.phase + frequency * self.contract['control_dt']) % 1 if abs(forward) > .01 else 0.
         return result[0]
 
 

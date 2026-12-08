@@ -3,7 +3,10 @@
 `rl_policy_node` controls all four hips at 50 Hz through the safety supervisor.
 It uses calibrated joint position, velocity and measured torque, plus a forward
 speed command; no IMU is required. Knees remain passive. Choose the bundled
-`initial` policy, `domain_randomized` (default), or a compatible custom ONNX file.
+`initial` (original duty-0.60 trot), `domain_randomized` (mild DR, default),
+`domain_randomized_aggressive`, or a compatible custom ONNX file. The bundled
+actors use a 67-value input, including a gait clock maintained by the wrapper.
+See [policy changes and provenance](../policy/README.md) for the three source runs.
 
 ## Prepare the workspace
 
@@ -23,7 +26,9 @@ test -d .venv || /usr/bin/python3 -m venv --system-site-packages .venv
 cp -n local_config/control.yaml local_config/rl_control.yaml
 ```
 
-The workspace build installs both ONNX models and their wrapper. The sibling
+The workspace build installs all three ONNX models and their wrapper. Rebuild
+`hrc_control` after updating the assets; [the policy README](../policy/README.md#ros-2-setup-and-selection)
+gives the incremental build command. The sibling
 training repository is not needed to run them. In **every terminal** below:
 
 ```bash
@@ -86,7 +91,8 @@ ros2 launch hrc_control rl_policy.launch.py policy:=domain_randomized \
   hardware_config:="$PWD/local_config/hardware.yaml"
 ```
 
-Use `policy:=initial` for the other bundled model. For a custom model:
+Use `policy:=initial` for the original trot or
+`policy:=domain_randomized_aggressive` for aggressive DR. For a custom model:
 
 ```bash
 ros2 launch hrc_control rl_policy.launch.py \
@@ -110,7 +116,11 @@ ros2 launch hrc_control rl_policy.launch.py sim:=true viewer:=true policy:=initi
 
 No motor ports are opened. The body is fixed by default; `fixed:=false` permits
 free motion. `viewer:=false` runs headlessly. Speed commands and arming are the
-same for simulation and hardware.
+same for simulation and hardware. The ROS simulator still uses the legacy
+4.045104 kg / 40 mm-foot model, while these policies were trained on the updated
+3.9 kg / 44.45 mm-foot model with feet-only contacts. This launch checks integration;
+it does not reproduce the training plant exactly. See
+[training differences](../policy/README.md#differences-from-the-training-plant).
 
 ## Send a speed and arm
 
@@ -166,7 +176,7 @@ ros2 topic echo /controller/state --once  # Wait for DISABLED before continuing.
 ros2 service call /controller/enable std_srvs/srv/SetBool '{data: true}'
 ```
 
-The policy resets its observation history across disable/fault/timing gaps.
+The policy resets its observation history and gait clock across disable/fault/timing gaps.
 Inspect `/controller/timing` for measured rates. Record to a new directory:
 
 ```bash
@@ -182,13 +192,18 @@ stack stopped and in a separate ROS domain.
 
 | Interface | Requirement |
 | --- | --- |
-| Sole input `observation` | float32 `[batch, 65]`: five frames, newest first; each frame is `[q(4), dq(4), measured_tau(4), forward_speed]` in joint-side SI units |
+| Sole input `observation` | float32 `[batch, 67]` for phase-aware actors: five frames, newest first, followed by current phase sine/cosine; each frame is `[q(4), dq(4), measured_tau(4), forward_speed]` in joint-side SI units. Legacy actors use `[batch, 65]` without the clock |
 | Output `hip_targets` | float32 `[batch, 4]`: absolute, scaled and bounded hip targets in radians |
-| Order and timing | Hips 1–4, one frame per 20 ms; repeat the first valid frame five times after reset |
+| Order and timing | Hips 1–4, one frame per 20 ms; repeat the first valid frame five times and reset phase to zero after reset |
 
 Batch may be fixed at 1 or dynamic. Include normalization in the graph. Extra
-outputs, including `action`, are ignored. A JSON sidecar or embedded `contract`
-metadata is optional; declared interface metadata must match. The loader checks
+outputs, including `action`, are ignored. A JSON sidecar is optional. Legacy
+65-input models may omit embedded metadata. Phase-aware 67-input models require
+an ONNX `contract` with `gait_task: true`, `actor_clock_fields` equal to
+`["sin(2*pi*phase)", "cos(2*pi*phase)"]`, and finite clock parameters `natural_hz`,
+`gait_speed_scale`, and `gait_max_frequency`. See the
+[exact clock update](../policy/README.md#gait-clock). Declared common interface
+metadata must match. The loader checks
 shapes, types, metadata and a dry inference; units, ordering and normalization
 remain the exporter's responsibility. Export `.pt`, `.pkl` or state-dict weights
 to this ONNX interface before use.

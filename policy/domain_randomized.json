@@ -1,7 +1,7 @@
 {
   "training_steps": 30105600,
-  "checkpoint_sha256": "eee0037a4b67b031bcf76b78b7baeee1d9d53fca8e9cb6debaa0f074c52cceaa",
-  "model_sha256": "b09ae85b5cf1f9b7273cc76651bac678f1840f28601a463229a3dbe64b50fc72",
+  "checkpoint_sha256": "5c4ddfcf1bc640a9f466a2b688bd8ac471d3ad3bedddacd809c08e5cfda29d2a",
+  "model_sha256": "d14df23336625482bb72b4c0e9c6dd6ea610c9b555172318f2670b327bf748b2",
   "no_imu": true,
   "frame_size": 13,
   "history": 5,
@@ -12,7 +12,26 @@
     0.0,
     0.0
   ],
+  "gait_task": true,
+  "gait": "trot",
+  "gait_phase_offsets": [
+    0.0,
+    0.5,
+    0.0,
+    0.5
+  ],
+  "gait_duty_factor": 0.6,
+  "gait_speed_scale": 1.0,
+  "gait_max_frequency": 2.0,
+  "natural_hz": 0.7692809217511606,
+  "actor_clock_fields": [
+    "sin(2*pi*phase)",
+    "cos(2*pi*phase)"
+  ],
+  "action_size": 4,
+  "symmetric_actions": false,
   "domain_randomization": true,
+  "domain_profile": "mild",
   "training_randomization": {
     "version": 1,
     "uniform_parameters": {
@@ -268,5 +287,5 @@
     "kd": 1.0,
     "torque_limit_Nm": 10.0
   },
-  "validation_max_action_error": 4.172325134277344e-07
+  "validation_max_action_error": 2.682209014892578e-07
 }
